@@ -198,7 +198,6 @@ export default function ReaderScreen() {
             accessibilityRole="button"
             accessibilityLabel="Kembali"
           >
-            <Text style={styles.backText}>← Kembali ke beranda</Text>
           </PressableScale>
           <Text style={styles.emptyTitle}>Buku tidak ditemukan</Text>
           <Text style={styles.emptyText}>Silakan impor sebuah PDF dari beranda.</Text>
