@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
@@ -19,11 +20,14 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { MiniCover } from '@/components/MiniCover';
 import { Toast } from '@/components/Toast';
 import { PressableScale } from '@/components/PressableScale';
+import { ReaderParagraph } from '@/components/ReaderParagraph';
 import { useReader } from '@/contexts/ReaderContext';
 import type { ReaderLanguage } from '@/contexts/ReaderContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useHighlights } from '@/contexts/HighlightContext';
-import { segmentParagraph } from '@/helpers/translation';
+import { groupHighlightsByParagraph, groupRangesByParagraph, tokenize } from '@/helpers/reader';
+import type { PendingSelection, Range } from '@/helpers/reader';
+import type { HighlightRange } from '@/helpers/translation';
 import type { Highlight } from '@/services/highlights';
 import { TRANSLATE_LANGUAGES } from '@/services/translation';
 
@@ -38,31 +42,8 @@ const LanguageOptions: { code: ReaderLanguage; label: string }[] = [
   ...TRANSLATE_LANGUAGES,
 ];
 
-type TextToken = {
-  text: string;
-  start: number;
-  end: number;
-};
-
-type Range = {
-  page: number;
-  index: number;
-  start: number;
-  end: number;
-};
-
-type PendingSelection = Range & { id?: string };
-
-/* Pecah paragraf jadi kata + posisi karakter supaya user bisa blok sebagian teks. */
-function tokenize(text: string): TextToken[] {
-  const tokens: TextToken[] = [];
-  const pattern = /\S+\s*/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(text)) !== null) {
-    tokens.push({ text: match[0], start: match.index, end: match.index + match[0].length });
-  }
-  return tokens;
-}
+const EMPTY_HIGHLIGHTS: Highlight[] = [];
+const EMPTY_RANGES: HighlightRange[] = [];
 
 export default function ReaderScreen() {
   const insets = useSafeAreaInsets();
@@ -77,10 +58,53 @@ export default function ReaderScreen() {
   const [draftColor, setDraftColor] = useState<string>(DesignColors.sand);
   const [draftNote, setDraftNote] = useState('');
   const lastTap = useRef<{ page: number; index: number; start: number; time: number } | null>(null);
+  const selectionRef = useRef<Range | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const bookId = book?.id;
 
-  const bookHighlights = (book && highlights[book.id]) || [];
+  const bookHighlights = useMemo(
+    function selectBookHighlights() {
+      return (bookId && highlights[bookId]) || [];
+    },
+    [bookId, highlights]
+  );
 
-  function openEditorFor(highlight: Highlight) {
+  const tokensByParagraph = useMemo(
+    function tokenizeParagraphs() {
+      return paragraphs.map(tokenize);
+    },
+    [paragraphs]
+  );
+
+  const highlightsByParagraph = useMemo(
+    function selectParagraphHighlights() {
+      return groupHighlightsByParagraph(bookHighlights, current);
+    },
+    [bookHighlights, current]
+  );
+
+  const rangesByParagraph = useMemo(
+    function selectParagraphRanges() {
+      return groupRangesByParagraph(translatedHighlights);
+    },
+    [translatedHighlights]
+  );
+
+  useEffect(
+    function syncSelectionRef() {
+      selectionRef.current = selection;
+    },
+    [selection]
+  );
+
+  useEffect(
+    function scrollToTopOnPageChange() {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    },
+    [current]
+  );
+
+  const openEditorFor = useCallback(function openEditorFor(highlight: Highlight) {
     setSelection(null);
     setDraftColor(highlight.color);
     setDraftNote(highlight.note);
@@ -91,66 +115,80 @@ export default function ReaderScreen() {
       start: highlight.start,
       end: highlight.end,
     });
-  }
+  }, []);
 
-  function openEditorById(id: string) {
-    const highlight = bookHighlights.find((item) => item.id === id);
-    if (highlight) openEditorFor(highlight);
-  }
+  const openEditorById = useCallback(
+    function openEditorById(id: string) {
+      const highlight = bookHighlights.find((item) => item.id === id);
+      if (highlight) openEditorFor(highlight);
+    },
+    [bookHighlights, openEditorFor]
+  );
 
   function closeEditor() {
     setPending(null);
     setSelection(null);
   }
 
-  function openEditor(range: Range) {
-    const existing = bookHighlights.find(
-      (h) => h.page === range.page && h.index === range.index && h.start === range.start && h.end === range.end
-    );
-    if (existing) {
-      openEditorFor(existing);
-      return;
-    }
-    setDraftColor(highlightColor);
-    setDraftNote('');
-    setPending(range);
-  }
+  const openEditor = useCallback(
+    function openEditor(range: Range) {
+      const existing = bookHighlights.find(
+        (h) =>
+          h.page === range.page &&
+          h.index === range.index &&
+          h.start === range.start &&
+          h.end === range.end
+      );
+      if (existing) {
+        openEditorFor(existing);
+        return;
+      }
+      setDraftColor(highlightColor);
+      setDraftNote('');
+      setPending(range);
+    },
+    [bookHighlights, highlightColor, openEditorFor]
+  );
 
-  function handleWordPress(page: number, index: number, start: number, end: number, tapTime: number) {
-    const existing = bookHighlights.find(
-      (h) => h.page === page && h.index === index && start >= h.start && start < h.end
-    );
-    if (existing) {
-      openEditorFor(existing);
+  const handleWordPress = useCallback(
+    function handleWordPress(page: number, index: number, start: number, end: number, tapTime: number) {
+      const existing = bookHighlights.find(
+        (h) => h.page === page && h.index === index && start >= h.start && start < h.end
+      );
+      if (existing) {
+        openEditorFor(existing);
+        lastTap.current = null;
+        return;
+      }
+      const previous = lastTap.current;
+      const isDoubleTap =
+        previous !== null &&
+        previous.page === page &&
+        previous.index === index &&
+        previous.start === start &&
+        tapTime - previous.time < 350;
+      if (!isDoubleTap) {
+        lastTap.current = { page, index, start, time: tapTime };
+        return;
+      }
       lastTap.current = null;
-      return;
-    }
-    const previous = lastTap.current;
-    const isDoubleTap =
-      previous !== null &&
-      previous.page === page &&
-      previous.index === index &&
-      previous.start === start &&
-      tapTime - previous.time < 350;
-    if (!isDoubleTap) {
-      lastTap.current = { page, index, start, time: tapTime };
-      return;
-    }
-    lastTap.current = null;
-    if (selection && selection.page === page && selection.index === index) {
-      const range = {
-        page,
-        index,
-        start: Math.min(selection.start, start),
-        end: Math.max(selection.end, end),
-      };
-      setSelection(range);
-      openEditor(range);
-      return;
-    }
-    setSelection({ page, index, start, end });
-    showToast('Dobel ketuk kata akhir untuk menandai kutipan');
-  }
+      const activeSelection = selectionRef.current;
+      if (activeSelection && activeSelection.page === page && activeSelection.index === index) {
+        const range = {
+          page,
+          index,
+          start: Math.min(activeSelection.start, start),
+          end: Math.max(activeSelection.end, end),
+        };
+        setSelection(range);
+        openEditor(range);
+        return;
+      }
+      setSelection({ page, index, start, end });
+      showToast('Dobel ketuk kata akhir untuk menandai kutipan');
+    },
+    [bookHighlights, openEditor, openEditorFor, showToast]
+  );
 
   function saveHighlight(tapTime: number) {
     if (!book || !pending) return;
@@ -209,7 +247,7 @@ export default function ReaderScreen() {
   return (
     <View style={styles.container}>
       <Toast visible={toast.visible} message={toast.message} />
-      <ScrollView contentContainerStyle={styles.scroll} style={styles.scrollView}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} style={styles.scrollView}>
         <View style={[styles.padding, { paddingTop: insets.top + 8 }]}>
           <BrandHeader onProfile={() => showToast('Profil dan preferensi bacaan')} />
           <View style={styles.readerHead}>
@@ -346,74 +384,27 @@ export default function ReaderScreen() {
               : 'Terjemahan mesin. Ketuk highlight tersimpan untuk mengubah warna atau catatan.'}
           </Text>
           {hasReadableText ? (
-            paragraphs.map((p, i) => {
-              const paragraphHighlights = bookHighlights.filter((h) => h.page === current && h.index === i);
-              const activeSelection =
-                selection && selection.page === current && selection.index === i ? selection : null;
-              const paragraphRanges = translatedHighlights.filter((range) => range.index === i);
-              return (
-                <View key={i} style={styles.paragraphBlock}>
-                  {language === 'or' ? (
-                    <Text
-                      style={[styles.p, { fontFamily, fontSize, lineHeight: Math.round(fontSize * 1.75) }]}
-                      accessibilityLabel={`Paragraf ${i + 1}. Dobel ketuk kata awal lalu dobel ketuk kata akhir untuk menandai kutipan`}
-                    >
-                      {tokenize(p).map((token) => {
-                        const existing = paragraphHighlights.find(
-                          (h) => token.start >= h.start && token.end <= h.end
-                        );
-                        const selected = activeSelection && token.start >= activeSelection.start && token.end <= activeSelection.end;
-                        const backgroundColor = selected ? highlightColor : existing?.color;
-                        return (
-                          <Text
-                            key={token.start}
-                            style={backgroundColor ? { backgroundColor } : undefined}
-                            onPress={(event) =>
-                              handleWordPress(current, i, token.start, token.end, event.nativeEvent.timestamp)
-                            }
-                          >
-                            {token.text}
-                          </Text>
-                        );
-                      })}
-                    </Text>
-                  ) : (
-                    <Text
-                      style={[styles.p, { fontFamily, fontSize, lineHeight: Math.round(fontSize * 1.75) }]}
-                      accessibilityLabel={`Paragraf ${i + 1} terjemahan`}
-                    >
-                      {segmentParagraph(displayParagraphs[i] ?? p, paragraphRanges).map((segment, index) => {
-                        const range = segment.range;
-                        if (!range) {
-                          return <Text key={index}>{segment.text}</Text>;
-                        }
-                        return (
-                          <Text
-                            key={index}
-                            style={{ backgroundColor: range.color }}
-                            onPress={() => openEditorById(range.id)}
-                          >
-                            {segment.text}
-                          </Text>
-                        );
-                      })}
-                    </Text>
-                  )}
-                  {paragraphHighlights
-                    .filter((h) => h.note)
-                    .map((h) => (
-                      <PressableScale
-                        key={h.id}
-                        onPress={() => openEditorFor(h)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Catatan kutipan: ${h.note}. Ketuk untuk ubah`}
-                      >
-                        <Text style={[styles.note, { borderLeftColor: h.color }]}>“{h.note}”</Text>
-                      </PressableScale>
-                    ))}
-                </View>
-              );
-            })
+            paragraphs.map((p, i) => (
+              <ReaderParagraph
+                key={i}
+                page={current}
+                index={i}
+                language={language}
+                displayText={displayParagraphs[i] ?? p}
+                tokens={tokensByParagraph[i] ?? []}
+                highlights={highlightsByParagraph.get(i) ?? EMPTY_HIGHLIGHTS}
+                selection={
+                  selection && selection.page === current && selection.index === i ? selection : null
+                }
+                ranges={rangesByParagraph.get(i) ?? EMPTY_RANGES}
+                fontFamily={fontFamily}
+                fontSize={fontSize}
+                highlightColor={highlightColor}
+                onWordPress={handleWordPress}
+                onOpenEditorById={openEditorById}
+                onOpenNote={openEditorFor}
+              />
+            ))
           ) : (
             <Text style={styles.p}>Teks buku tidak tersedia. PDF perlu diimpor ulang setelah ekstraksi berhasil.</Text>
           )}
@@ -629,17 +620,6 @@ const styles = StyleSheet.create({
     color: '#252323',
     marginBottom: 14,
     textAlign: 'justify',
-  },
-  paragraphBlock: {
-    marginBottom: 14,
-  },
-  note: {
-    ...Type.muted,
-    color: DesignColors.muted,
-    fontStyle: 'italic',
-    borderLeftWidth: 3,
-    paddingLeft: 10,
-    marginTop: 6,
   },
   colorChip: {
     minHeight: 36,

@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDocumentAsync } from 'expo-document-picker';
 
 import { importBook } from '@/services/pdf';
+import { loadBooksMeta, saveBookText, saveBooksMeta, toBookMeta } from '@/services/bookStorage';
 import {
   logComplete,
   logError,
@@ -17,7 +17,7 @@ import {
 } from '@/helpers/log';
 import { useToast } from '@/contexts/ToastContext';
 
-const STORAGE_KEY = '@folio_books';
+const BOOKS_STORAGE_LABEL = '@folio_books';
 
 export type Book = {
   id: string;
@@ -29,7 +29,8 @@ export type Book = {
   totalPages: number;
   currentPage: number;
   progressPercent: number;
-  text: string;
+  /* Hanya ada saat buku baru diimpor; teks disimpan terpisah di AsyncStorage. */
+  text?: string;
   addedAt: string;
 };
 
@@ -38,7 +39,7 @@ type BookContextValue = {
   loaded: boolean;
   importing: boolean;
   importProgress: number;
-  addBook: (book: Book) => void;
+  addBook: (book: Book) => Promise<void>;
   updateProgress: (bookId: string, currentPage: number, progressPercent: number) => void;
   importBookFromDevice: () => Promise<Book | null>;
   searchBooks: (query: string) => Book[];
@@ -55,19 +56,12 @@ export function BookProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     logStart('BOOK_STORAGE', 'load books');
-    logInput('BOOK_STORAGE', 'storageKey', STORAGE_KEY);
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          setBooks(parsed);
-          logOutput('BOOK_STORAGE', 'loadedBooks', parsed.length);
-          logSuccess('BOOK_STORAGE', 'load books');
-        } else {
-          setBooks([]);
-          logInfo('BOOK_STORAGE', 'no books stored yet');
-          logSuccess('BOOK_STORAGE', 'load books');
-        }
+    logInput('BOOK_STORAGE', 'storageKey', BOOKS_STORAGE_LABEL);
+    loadBooksMeta()
+      .then((storedBooks) => {
+        setBooks(storedBooks);
+        logOutput('BOOK_STORAGE', 'loadedBooks', storedBooks.length);
+        logSuccess('BOOK_STORAGE', 'load books');
       })
       .catch((err: unknown) => {
         setBooks([]);
@@ -81,24 +75,39 @@ export function BookProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoaded(true));
   }, []);
 
-  const addBook = useCallback(function addBook(book: Book) {
+  const addBook = useCallback(function addBook(book: Book): Promise<void> {
     logStart('BOOK_STORAGE', 'add book');
     logInput('BOOK_STORAGE', 'bookId', book.id);
     logInput('BOOK_STORAGE', 'title', book.title);
     logInput('BOOK_STORAGE', 'totalPages', book.totalPages);
-    setBooks((prev) => {
-      const next = [book, ...prev];
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch((err: unknown) => {
-        logError('BOOK_STORAGE', 'Failed to persist added book', {
+    const text = book.text;
+    const meta = toBookMeta(book);
+    /* Teks ditulis dulu supaya reader yang langsung membuka buku ini sudah menemukannya. */
+    const saveText = text ? saveBookText(book.id, text) : Promise.resolve();
+    return saveText
+      .then(function persistMeta() {
+        setBooks((prev) => {
+          const next = [meta, ...prev];
+          saveBooksMeta(next).catch((err: unknown) => {
+            logError('BOOK_STORAGE', 'Failed to persist added book', {
+              functionName: 'addBook()',
+              reason: err instanceof Error ? err.message : String(err),
+              stack: err instanceof Error ? err.stack : undefined,
+            });
+          });
+          logOutput('BOOK_STORAGE', 'totalBooks', next.length);
+          logSuccess('BOOK_STORAGE', 'add book');
+          return next;
+        });
+      })
+      .catch((err: unknown) => {
+        logError('BOOK_STORAGE', 'Failed to save book text', {
           functionName: 'addBook()',
           reason: err instanceof Error ? err.message : String(err),
           stack: err instanceof Error ? err.stack : undefined,
         });
+        throw err;
       });
-      logOutput('BOOK_STORAGE', 'totalBooks', next.length);
-      logSuccess('BOOK_STORAGE', 'add book');
-      return next;
-    });
   }, []);
 
   const updateProgress = useCallback(
@@ -111,7 +120,7 @@ export function BookProvider({ children }: { children: ReactNode }) {
         const next = prev.map((b) =>
           b.id === bookId ? { ...b, currentPage, progressPercent } : b
         );
-        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch((err: unknown) => {
+        saveBooksMeta(next).catch((err: unknown) => {
           logError('BOOK_STORAGE', 'Failed to persist progress update', {
             functionName: 'updateProgress()',
             reason: err instanceof Error ? err.message : String(err),
@@ -153,7 +162,7 @@ export function BookProvider({ children }: { children: ReactNode }) {
 
         const book = await importBook(asset.uri, asset.name ?? 'Buku PDF', handleProgress);
         setImporting(false);
-        addBook(book);
+        await addBook(book);
         showToast('Buku ditambahkan ke rak');
         logInput('READER', 'bookId', book.id);
         logOutput('PDF_IMPORT', 'navigateTo', `/reader?bookId=${book.id}`);

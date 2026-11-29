@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { useGlobalSearchParams } from 'expo-router';
 
 import { Fonts } from '@/constants/theme';
@@ -20,6 +21,7 @@ import {
 } from '@/helpers/log';
 import { mapHighlightRanges } from '@/helpers/translation';
 import type { HighlightRange } from '@/helpers/translation';
+import { loadBookText } from '@/services/bookStorage';
 import {
   isLanguageInstalled,
   loadPageTranslation,
@@ -52,6 +54,9 @@ type ReaderContextValue = {
   translatedHighlights: HighlightRange[];
 };
 
+/* Jeda simpan progress supaya pindah halaman tidak menulis storage tiap ketukan. */
+const PROGRESS_SAVE_DELAY_MS = 800;
+
 const ReaderContext = createContext<ReaderContextValue | null>(null);
 
 export function ReaderProvider({ children }: { children: ReactNode }) {
@@ -68,10 +73,18 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     bookId: string | undefined;
     value: ReaderLanguage;
   }>({ bookId, value: 'or' });
+  const [bookText, setBookText] = useState<{ bookId: string; text: string } | null>(null);
   const [translation, setTranslation] = useState<
     { key: string; data: PageTranslation } | { key: string; error: true } | null
   >(null);
   const [translationStatus, setTranslationStatus] = useState<TranslationStatus>('idle');
+  const pendingProgress = useRef<{
+    bookId: string;
+    currentPage: number;
+    progressPercent: number;
+  } | null>(null);
+  const updateProgressRef = useRef(updateProgress);
+  const loggedBookId = useRef<string | null>(null);
   const language: ReaderLanguage = languageChoice.bookId === bookId ? languageChoice.value : 'or';
   const setLanguage = useCallback(
     function setLanguage(value: ReaderLanguage) {
@@ -81,51 +94,119 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
   );
   const currentPage = page ?? book?.currentPage ?? 1;
 
-  useEffect(() => {
-    logStart('READER', 'persist reading progress');
-    if (book && currentPage !== book.currentPage) {
+  useEffect(
+    function loadBookContent() {
+      if (!bookId) return;
+      let cancelled = false;
+      logStart('READER', 'load book text');
+      logInput('READER', 'bookId', bookId);
+      loadBookText(bookId)
+        .then(function applyText(text) {
+          if (cancelled) return;
+          setBookText({ bookId, text });
+          logOutput('READER', 'extractedCharacters', text.length);
+          logSuccess('READER', 'load book text');
+        })
+        .catch(function onTextError(err: unknown) {
+          if (cancelled) return;
+          setBookText({ bookId, text: '' });
+          logError('READER', 'Failed to load book text', {
+            functionName: 'loadBookText()',
+            reason: err instanceof Error ? err.message : String(err),
+            stack: err instanceof Error ? err.stack : undefined,
+          });
+        });
+      return function cancelLoad() {
+        cancelled = true;
+      };
+    },
+    [bookId]
+  );
+
+  useEffect(
+    function syncUpdateProgress() {
+      updateProgressRef.current = updateProgress;
+    },
+    [updateProgress]
+  );
+
+  useEffect(
+    function persistReadingProgress() {
+      if (!book || currentPage === book.currentPage) {
+        logInfo('READER', 'no progress change to persist');
+        return;
+      }
       const progressPercent =
         book.totalPages > 0 ? Math.round((currentPage / book.totalPages) * 100) : 0;
+      logStart('READER', 'persist reading progress');
       logInput('READER', 'bookId', book.id);
       logInput('READER', 'currentPage', currentPage);
-      logInput('READER', 'totalPages', book.totalPages);
       logInput('READER', 'progressPercent', progressPercent);
-      updateProgress(book.id, currentPage, progressPercent);
-      logOutput('READER', 'progressPercent', progressPercent);
-      logSuccess('READER', 'persist reading progress');
-    } else {
-      logInfo('READER', 'no progress change to persist');
-      logComplete('READER', 'persist reading progress');
-    }
-  }, [book, currentPage, updateProgress]);
+      pendingProgress.current = { bookId: book.id, currentPage, progressPercent };
+      const timer = setTimeout(function flushProgress() {
+        pendingProgress.current = null;
+        updateProgressRef.current(book.id, currentPage, progressPercent);
+        logOutput('READER', 'progressPercent', progressPercent);
+        logSuccess('READER', 'persist reading progress');
+      }, PROGRESS_SAVE_DELAY_MS);
+      return function cancelFlush() {
+        clearTimeout(timer);
+      };
+    },
+    [book, currentPage]
+  );
 
-  const pages = book?.text ? book.text.split('\n\n').filter(Boolean) : [];
+  useEffect(function flushProgressOnBackground() {
+    const subscription = AppState.addEventListener('change', function onAppStateChange(state) {
+      const pending = pendingProgress.current;
+      if (state === 'active' || !pending) return;
+      // shortcut: progress could be lost if the app is killed while still active before the debounce fires.
+      pendingProgress.current = null;
+      updateProgressRef.current(pending.bookId, pending.currentPage, pending.progressPercent);
+    });
+    return function removeListener() {
+      subscription.remove();
+    };
+  }, []);
+
+  const text = bookText && bookText.bookId === bookId ? bookText.text : '';
+  const pages = useMemo(
+    function splitPages() {
+      return text ? text.split('\n\n').filter(Boolean) : [];
+    },
+    [text]
+  );
   const total = pages.length > 0 ? pages.length : book?.totalPages ?? 0;
   const hasReadableText = pages.length > 0 && total > 0;
   const current = hasReadableText ? Math.max(1, Math.min(currentPage, total)) : 0;
   const percent = hasReadableText ? computeProgress(current, total) : 0;
   const content = hasReadableText ? pages[current - 1] : '';
-  const paragraphs = content.split('\n').filter(Boolean);
+  const paragraphs = useMemo(
+    function splitParagraphs() {
+      return content.split('\n').filter(Boolean);
+    },
+    [content]
+  );
+  const textLoaded = !bookId || bookText?.bookId === bookId;
 
   const pageHighlights = useMemo(
     function selectPageHighlights() {
-      if (!book) return [];
-      return (highlights[book.id] ?? []).filter((highlight) => highlight.page === current);
+      if (!bookId) return [];
+      return (highlights[bookId] ?? []).filter((highlight) => highlight.page === current);
     },
-    [book, current, highlights]
+    [bookId, current, highlights]
   );
 
   useEffect(
     function translateCurrentPage() {
-      if (!book || language === 'or' || !hasReadableText) return;
+      if (!bookId || language === 'or' || !hasReadableText) return;
 
       let cancelled = false;
       let poll: ReturnType<typeof setInterval> | undefined;
-      const key = `${book.id}:${language}:${current}`;
+      const key = `${bookId}:${language}:${current}`;
       const targetLanguage: LanguageCode = language;
       const targetPage = current;
-      const sourcePages = book.text ? book.text.split('\n\n').filter(Boolean) : [];
-      const sourceParagraphs = (sourcePages[targetPage - 1] ?? '').split('\n').filter(Boolean);
+      const sourceParagraphs = (pages[targetPage - 1] ?? '').split('\n').filter(Boolean);
       const quotes = pageHighlights
         .filter((highlight) => highlight.text)
         .map((highlight) => ({ id: highlight.id, text: highlight.text }));
@@ -169,7 +250,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
         setTranslationStatus('idle');
       }
 
-      loadPageTranslation(book.id, targetLanguage, targetPage)
+      loadPageTranslation(bookId, targetLanguage, targetPage)
         .then(function useCachedPage(cached) {
           if (cancelled) return null;
           if (!cached) {
@@ -178,7 +259,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
               return translatePage(sourceParagraphs, quotes, targetLanguage).then(function saveNewPage(data) {
                 if (cancelled) return null;
                 setTranslation({ key, data });
-                savePageTranslation(book.id, targetLanguage, targetPage, data);
+                savePageTranslation(bookId, targetLanguage, targetPage, data);
                 finishTranslation();
                 return null;
               });
@@ -199,7 +280,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
                 quotes: { ...cached.quotes, ...extra.quotes },
               };
               setTranslation({ key, data: merged });
-              savePageTranslation(book.id, targetLanguage, targetPage, merged);
+              savePageTranslation(bookId, targetLanguage, targetPage, merged);
               finishTranslation();
               return null;
             });
@@ -226,18 +307,63 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
         // Reset supaya status dari buku/halaman sebelumnya tidak tampil sesaat di halaman baru.
         setTranslationStatus('idle');
       };
-
     },
-    [book, current, hasReadableText, language, pageHighlights, showToast]
+    [bookId, current, hasReadableText, language, pages, pageHighlights, showToast]
   );
 
-  const translationKey = book ? `${book.id}:${language}:${current}` : '';
+  useEffect(
+    function logReaderOpen() {
+      if (!book) {
+        if (bookId) {
+          logWarn('READER', 'book not found');
+          logInput('READER', 'requestedBookId', bookId);
+        }
+        return;
+      }
+      if (loggedBookId.current === book.id) return;
+      loggedBookId.current = book.id;
+      logStart('READER', 'open reader');
+      logInput('READER', 'bookId', book.id);
+      logInput('READER', 'title', book.title);
+      logInput('READER', 'totalPages', book.totalPages);
+      logInput('READER', 'currentPage', book.currentPage);
+      logInput('READER', 'extractedCharacters', text.length);
+      logOutput('READER', 'renderedPage', current);
+      logOutput('READER', 'totalRenderPages', total);
+      logOutput('READER', 'progressPercent', percent);
+      logSuccess('READER', 'open reader');
+      if (total > 0) {
+        logInfo('READER', 'reader ready');
+        logComplete('READER', 'open reader');
+      }
+    },
+    [book, bookId, current, total, percent, text]
+  );
+
+  const goTo = useCallback(
+    function goTo(next: number) {
+      logStart('READER', 'navigate page');
+      logInput('READER', 'requestedPage', next);
+      logInput('READER', 'currentPage', current);
+      const target = Math.max(1, Math.min(next, total));
+      setPage(target);
+      logOutput('READER', 'targetPage', target);
+      logSuccess('READER', 'navigate page');
+    },
+    [current, total]
+  );
+
+  const changeFontSize = useCallback(function changeFontSize(delta: number) {
+    setFontSize((size) => Math.max(12, Math.min(32, size + delta)));
+  }, []);
+
+  const translationKey = bookId ? `${bookId}:${language}:${current}` : '';
   const activeTranslation =
     translation && translation.key === translationKey && 'data' in translation
       ? translation.data
       : null;
   const translating =
-    !!book && hasReadableText && language !== 'or' && translation?.key !== translationKey;
+    !!bookId && hasReadableText && language !== 'or' && translation?.key !== translationKey;
   const displayParagraphs = activeTranslation?.paragraphs ?? paragraphs;
   const translatedHighlights = useMemo(
     function mapTranslatedHighlights() {
@@ -247,44 +373,10 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     [activeTranslation, pageHighlights]
   );
 
-  if (book) {
-    logStart('READER', 'open reader');
-    logInput('READER', 'bookId', book.id);
-    logInput('READER', 'title', book.title);
-    logInput('READER', 'totalPages', book.totalPages);
-    logInput('READER', 'currentPage', book.currentPage);
-    logInput('READER', 'extractedCharacters', book.text.length);
-    logOutput('READER', 'renderedPage', current);
-    logOutput('READER', 'totalRenderPages', total);
-    logOutput('READER', 'progressPercent', percent);
-    logSuccess('READER', 'open reader');
-  } else if (bookId) {
-    logWarn('READER', 'book not found');
-    logInput('READER', 'requestedBookId', bookId);
-  }
-
-  const goTo = useCallback(
-    function goTo(next: number) {
-      logStart('READER', 'navigate page');
-      logInput('READER', 'requestedPage', next);
-      logInput('READER', 'currentPage', current);
-      const target = Math.max(1, Math.min(next, total));
-      setPage(target);
-      showToast(target === total ? 'Halaman terakhir' : `Halaman ${target}`);
-      logOutput('READER', 'targetPage', target);
-      logSuccess('READER', 'navigate page');
-    },
-    [current, total, showToast]
-  );
-
-  const changeFontSize = useCallback(function changeFontSize(delta: number) {
-    setFontSize((size) => Math.max(12, Math.min(32, size + delta)));
-  }, []);
-
   const value = useMemo(
     () => ({
       book,
-      loaded,
+      loaded: loaded && textLoaded,
       hasReadableText,
       current,
       total,
@@ -305,6 +397,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     [
       book,
       loaded,
+      textLoaded,
       hasReadableText,
       current,
       total,
