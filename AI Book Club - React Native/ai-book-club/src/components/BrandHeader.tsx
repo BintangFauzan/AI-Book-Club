@@ -1,7 +1,8 @@
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 
 import { DesignColors, Fonts } from '@/constants/theme';
 import { Avatar } from '@/components/Avatar';
+import { PressableScale } from '@/components/PressableScale';
 
 export function BrandHeader({ onProfile }: { onProfile: () => void }) {
   return (
@@ -9,14 +10,14 @@ export function BrandHeader({ onProfile }: { onProfile: () => void }) {
       <Text style={styles.brandText}>
         folio<Text style={styles.orangeDot}>.</Text>
       </Text>
-      <Pressable
+      <PressableScale
         style={styles.avatarWrap}
         onPress={onProfile}
         accessibilityRole="button"
         accessibilityLabel="Open profile"
       >
         <Avatar label="A" size={38} />
-      </Pressable>
+      </PressableScale>
     </View>
   );
 }

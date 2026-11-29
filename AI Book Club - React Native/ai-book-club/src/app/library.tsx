@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, TextInput } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
@@ -8,6 +8,7 @@ import { Tag } from '@/components/Tag';
 import { MiniCover } from '@/components/MiniCover';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
+import { PressableScale } from '@/components/PressableScale';
 import { useToast } from '@/contexts/ToastContext';
 import { useBooks } from '@/contexts/BookContext';
 
@@ -70,7 +71,7 @@ export default function LibraryScreen() {
 
           <View style={styles.grid}>
             {filteredBooks.map((book) => (
-              <Pressable
+              <PressableScale
                 key={book.id}
                 style={styles.cardWrap}
                 onPress={() => router.push(`/reader?bookId=${encodeURIComponent(book.id)}`)}
@@ -94,18 +95,18 @@ export default function LibraryScreen() {
                         : 'Want to read'}
                   </Tag>
                 </View>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
 
-          <Pressable
-            style={({ pressed }) => [styles.addWrap, pressed && styles.pressed]}
+          <PressableScale
+            style={styles.addWrap}
             onPress={handleAddBook}
             disabled={importing}
             accessibilityRole="button"
           >
             <Text style={styles.addText}>{importing ? 'Mengimpor...' : '＋ Add a book'}</Text>
-          </Pressable>
+          </PressableScale>
         </View>
       </ScrollView>
     </View>
@@ -213,8 +214,5 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: '700',
     color: DesignColors.ink,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

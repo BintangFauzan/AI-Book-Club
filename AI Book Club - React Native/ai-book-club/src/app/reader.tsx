@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  Pressable,
   ActivityIndicator,
   Modal,
   TextInput,
@@ -19,6 +18,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { ProgressBar } from '@/components/ProgressBar';
 import { MiniCover } from '@/components/MiniCover';
 import { Toast } from '@/components/Toast';
+import { PressableScale } from '@/components/PressableScale';
 import { useReader } from '@/contexts/ReaderContext';
 import type { ReaderLanguage } from '@/contexts/ReaderContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -68,7 +68,7 @@ export default function ReaderScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { toast, showToast } = useToast();
-  const { book, loaded, hasReadableText, current, total, percent, paragraphs, goTo, fontFamily, fontSize, setFontFamily, changeFontSize, language, setLanguage, translating, displayParagraphs, translatedHighlights } = useReader();
+  const { book, loaded, hasReadableText, current, total, percent, paragraphs, goTo, fontFamily, fontSize, setFontFamily, changeFontSize, language, setLanguage, translating, translationStatus, displayParagraphs, translatedHighlights } = useReader();
   const { highlights, saveHighlight: storeHighlight, removeHighlight: deleteHighlight } = useHighlights();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [highlightColor, setHighlightColor] = useState<string>(DesignColors.sand);
@@ -192,14 +192,14 @@ export default function ReaderScreen() {
       <View style={styles.container}>
         <View style={[styles.padding, { paddingTop: insets.top + 8 }]}>
           <BrandHeader onProfile={() => showToast('Profil dan preferensi bacaan')} />
-          <Pressable
+          <PressableScale
             style={styles.back}
             onPress={() => router.replace('/')}
             accessibilityRole="button"
             accessibilityLabel="Kembali"
           >
             <Text style={styles.backText}>← Kembali ke beranda</Text>
-          </Pressable>
+          </PressableScale>
           <Text style={styles.emptyTitle}>Buku tidak ditemukan</Text>
           <Text style={styles.emptyText}>Silakan impor sebuah PDF dari beranda.</Text>
         </View>
@@ -214,27 +214,27 @@ export default function ReaderScreen() {
         <View style={[styles.padding, { paddingTop: insets.top + 8 }]}>
           <BrandHeader onProfile={() => showToast('Profil dan preferensi bacaan')} />
           <View style={styles.readerHead}>
-            <Pressable
-              style={({ pressed }) => [styles.softBtn, pressed && styles.pressed]}
+            <PressableScale
+              style={styles.softBtn}
               onPress={() => router.replace('/')}
               accessibilityRole="button"
               accessibilityLabel="Back to home"
             >
               <Text style={styles.softBtnText}>←</Text>
-            </Pressable>
+            </PressableScale>
             <View style={styles.center}>
               <Text style={styles.eyebrow}>{book.title}</Text>
               <Text style={styles.tiny}>{hasReadableText ? `Halaman ${current} of ${total}` : 'Halaman tidak tersedia'}</Text>
             </View>
-            <Pressable
-              style={({ pressed }) => [styles.softBtn, pressed && styles.pressed]}
+            <PressableScale
+              style={styles.softBtn}
               onPress={() => setSettingsOpen((open) => !open)}
               accessibilityRole="button"
               accessibilityLabel="Pengaturan font pembaca"
               accessibilityState={{ expanded: settingsOpen }}
             >
               <Text style={styles.softBtnText}>Aa</Text>
-            </Pressable>
+            </PressableScale>
           </View>
 
           {settingsOpen ? (
@@ -242,37 +242,36 @@ export default function ReaderScreen() {
               <View style={styles.settingsRow}>
                 <Text style={styles.settingsLabel}>Ukuran teks</Text>
                 <View style={styles.sizeControls}>
-                  <Pressable
-                    style={({ pressed }) => [styles.sizeBtn, pressed && styles.pressed]}
+                  <PressableScale
+                    style={styles.sizeBtn}
                     onPress={() => changeFontSize(-2)}
                     disabled={fontSize <= 12}
                     accessibilityRole="button"
                     accessibilityLabel="Perkecil ukuran teks"
                   >
                     <Text style={styles.sizeBtnText}>A−</Text>
-                  </Pressable>
+                  </PressableScale>
                   <Text style={styles.sizeValue}>{fontSize}</Text>
-                  <Pressable
-                    style={({ pressed }) => [styles.sizeBtn, pressed && styles.pressed]}
+                  <PressableScale
+                    style={styles.sizeBtn}
                     onPress={() => changeFontSize(2)}
                     disabled={fontSize >= 32}
                     accessibilityRole="button"
                     accessibilityLabel="Perbesar ukuran teks"
                   >
                     <Text style={styles.sizeBtnText}>A+</Text>
-                  </Pressable>
+                  </PressableScale>
                 </View>
               </View>
               <Text style={styles.settingsLabel}>Warna highlight</Text>
               <View style={styles.fontRow}>
                 {HighlightColors.map((option) => (
-                  <Pressable
+                  <PressableScale
                     key={option.value}
-                    style={({ pressed }) => [
+                    style={[
                       styles.colorChip,
                       { backgroundColor: option.value },
                       option.value === highlightColor && styles.colorChipActive,
-                      pressed && styles.pressed,
                     ]}
                     onPress={() => setHighlightColor(option.value)}
                     accessibilityRole="button"
@@ -280,19 +279,15 @@ export default function ReaderScreen() {
                     accessibilityState={{ selected: option.value === highlightColor }}
                   >
                     <Text style={styles.colorChipText}>{option.label}</Text>
-                  </Pressable>
+                  </PressableScale>
                 ))}
               </View>
               <Text style={styles.settingsLabel}>Jenis font</Text>
               <View style={styles.fontRow}>
                 {FontOptions.map((option) => (
-                  <Pressable
+                  <PressableScale
                     key={option.label}
-                    style={({ pressed }) => [
-                      styles.fontChip,
-                      option.value === fontFamily && styles.fontChipActive,
-                      pressed && styles.pressed,
-                    ]}
+                    style={[styles.fontChip, option.value === fontFamily && styles.fontChipActive]}
                     onPress={() => setFontFamily(option.value)}
                     accessibilityRole="button"
                     accessibilityLabel={`Font ${option.label}`}
@@ -307,7 +302,7 @@ export default function ReaderScreen() {
                     >
                       {option.label}
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 ))}
               </View>
               {hasReadableText && Platform.OS !== 'web' ? (
@@ -315,13 +310,9 @@ export default function ReaderScreen() {
                   <Text style={styles.settingsLabel}>Bahasa</Text>
                   <View style={styles.fontRow}>
                     {LanguageOptions.map((option) => (
-                      <Pressable
+                      <PressableScale
                         key={option.code}
-                        style={({ pressed }) => [
-                          styles.fontChip,
-                          option.code === language && styles.fontChipActive,
-                          pressed && styles.pressed,
-                        ]}
+                        style={[styles.fontChip, option.code === language && styles.fontChipActive]}
                         onPress={() => setLanguage(option.code)}
                         accessibilityRole="button"
                         accessibilityLabel={`Bahasa ${option.label}`}
@@ -335,10 +326,9 @@ export default function ReaderScreen() {
                         >
                           {option.label}
                         </Text>
-                      </Pressable>
+                      </PressableScale>
                     ))}
                   </View>
-                  {translating ? <Text style={styles.tiny}>Menerjemahkan halaman…</Text> : null}
                 </>
               ) : null}
             </View>
@@ -413,14 +403,14 @@ export default function ReaderScreen() {
                   {paragraphHighlights
                     .filter((h) => h.note)
                     .map((h) => (
-                      <Pressable
+                      <PressableScale
                         key={h.id}
                         onPress={() => openEditorFor(h)}
                         accessibilityRole="button"
                         accessibilityLabel={`Catatan kutipan: ${h.note}. Ketuk untuk ubah`}
                       >
                         <Text style={[styles.note, { borderLeftColor: h.color }]}>“{h.note}”</Text>
-                      </Pressable>
+                      </PressableScale>
                     ))}
                 </View>
               );
@@ -435,25 +425,25 @@ export default function ReaderScreen() {
           </View>
 
           <View style={styles.navRow}>
-            <Pressable
-              style={({ pressed }) => [styles.navBtn, (!hasReadableText || current === 1) && styles.navBtnDisabled, pressed && styles.pressed]}
+            <PressableScale
+              style={[styles.navBtn, (!hasReadableText || current === 1) && styles.navBtnDisabled]}
               onPress={() => changePage(current - 1)}
               disabled={!hasReadableText || current === 1}
               accessibilityRole="button"
               accessibilityLabel="Halaman sebelumnya"
             >
               <Text style={styles.navText}>‹ Sebelumnya</Text>
-            </Pressable>
+            </PressableScale>
             <Text style={styles.pageInfo}>{hasReadableText ? `${current} / ${total}` : '— / —'}</Text>
-            <Pressable
-              style={({ pressed }) => [styles.navBtnPrimary, (!hasReadableText || current === total) && styles.navBtnDisabled, pressed && styles.pressed]}
+            <PressableScale
+              style={[styles.navBtnPrimary, (!hasReadableText || current === total) && styles.navBtnDisabled]}
               onPress={() => changePage(current + 1)}
               disabled={!hasReadableText || current === total}
               accessibilityRole="button"
               accessibilityLabel="Halaman berikutnya"
             >
               <Text style={styles.navTextPrimary}>Selanjutnya ›</Text>
-            </Pressable>
+            </PressableScale>
           </View>
         </View>
       </ScrollView>
@@ -476,13 +466,12 @@ export default function ReaderScreen() {
             <Text style={styles.settingsLabel}>Warna highlight</Text>
             <View style={styles.fontRow}>
               {HighlightColors.map((option) => (
-                <Pressable
+                <PressableScale
                   key={option.value}
-                  style={({ pressed }) => [
+                  style={[
                     styles.colorChip,
                     { backgroundColor: option.value },
                     option.value === draftColor && styles.colorChipActive,
-                    pressed && styles.pressed,
                   ]}
                   onPress={() => setDraftColor(option.value)}
                   accessibilityRole="button"
@@ -490,7 +479,7 @@ export default function ReaderScreen() {
                   accessibilityState={{ selected: option.value === draftColor }}
                 >
                   <Text style={styles.colorChipText}>{option.label}</Text>
-                </Pressable>
+                </PressableScale>
               ))}
             </View>
             <TextInput
@@ -503,35 +492,58 @@ export default function ReaderScreen() {
               accessibilityLabel="Catatan kutipan"
             />
             <View style={styles.modalActions}>
-              <Pressable
-                style={({ pressed }) => [styles.modalBtn, pressed && styles.pressed]}
+              <PressableScale
+                style={styles.modalBtn}
                 onPress={closeEditor}
                 accessibilityRole="button"
                 accessibilityLabel="Batal"
               >
                 <Text style={styles.modalBtnText}>Batal</Text>
-              </Pressable>
+              </PressableScale>
               {pending?.id ? (
-                <Pressable
-                  style={({ pressed }) => [styles.modalBtn, pressed && styles.pressed]}
+                <PressableScale
+                  style={styles.modalBtn}
                   onPress={removeHighlight}
                   accessibilityRole="button"
                   accessibilityLabel="Hapus kutipan"
                 >
                   <Text style={styles.modalBtnText}>Hapus</Text>
-                </Pressable>
+                </PressableScale>
               ) : null}
-              <Pressable
-                style={({ pressed }) => [styles.modalBtnPrimary, pressed && styles.pressed]}
+              <PressableScale
+                style={styles.modalBtnPrimary}
                 onPress={(event) => saveHighlight(event.nativeEvent.timestamp)}
                 accessibilityRole="button"
                 accessibilityLabel="Simpan kutipan"
               >
                 <Text style={styles.modalBtnPrimaryText}>Simpan</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal
+        visible={translating && translationStatus !== 'idle'}
+        transparent
+        animationType="fade"
+        onRequestClose={() => undefined}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>
+              {translationStatus === 'downloading' ? 'Mengunduh model bahasa' : 'Menerjemahkan halaman'}
+            </Text>
+            <View style={styles.translationLoadingRow}>
+              <ActivityIndicator color={DesignColors.ink} />
+              <Text style={styles.translationLoadingText}>
+                {translationStatus === 'downloading'
+                  ? 'Model bahasa diunduh sekali untuk bahasa ini. Mohon tunggu…'
+                  : 'Teks halaman sedang diterjemahkan…'}
+              </Text>
+            </View>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -673,6 +685,16 @@ const styles = StyleSheet.create({
     ...Type.muted,
     color: DesignColors.muted,
     fontStyle: 'italic',
+  },
+  translationLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  translationLoadingText: {
+    ...Type.muted,
+    color: DesignColors.muted,
+    flex: 1,
   },
   noteInput: {
     minHeight: 72,
@@ -836,9 +858,6 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: '700',
     color: '#fff',
-  },
-  pressed: {
-    opacity: 0.7,
   },
   back: {
     marginBottom: 16,

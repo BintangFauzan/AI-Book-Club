@@ -1,5 +1,6 @@
-import { Modal, View, Text, StyleSheet, Pressable } from 'react-native';
+import { Modal, View, Text, StyleSheet } from 'react-native';
 import { DesignColors, Fonts, Type } from '@/constants/theme';
+import { PressableScale } from '@/components/PressableScale';
 
 type DialogClubProps = {
   visible: boolean;
@@ -17,9 +18,9 @@ export function DialogClub({ visible, clubs, onClose, onSelect }: DialogClubProp
           <Text style={styles.subtitle}>Switch to a space that fits your reading mood.</Text>
           <View style={styles.list}>
             {clubs.map((name) => (
-              <Pressable
+              <PressableScale
                 key={name}
-                style={({ pressed }) => [styles.clubChoice, pressed && styles.pressed]}
+                style={styles.clubChoice}
                 onPress={() => {
                   onSelect(name);
                   onClose();
@@ -27,17 +28,17 @@ export function DialogClub({ visible, clubs, onClose, onSelect }: DialogClubProp
                 accessibilityRole="button"
               >
                 <Text style={styles.clubChoiceText}>{name}</Text>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
           <View style={styles.footer}>
-            <Pressable
-              style={({ pressed }) => [styles.closeRow, pressed && styles.pressed]}
+            <PressableScale
+              style={styles.closeRow}
               onPress={onClose}
               accessibilityRole="button"
             >
               <Text style={styles.closeText}>Close</Text>
-            </Pressable>
+            </PressableScale>
           </View>
         </View>
       </View>
@@ -108,8 +109,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 17,
     fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DesignColors, Type } from '@/constants/theme';
@@ -6,6 +6,7 @@ import { MiniCover } from '@/components/MiniCover';
 import { Waveform } from '@/components/Waveform';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
+import { PressableScale } from '@/components/PressableScale';
 import { useAudio } from '@/contexts/AudioContext';
 import { useToast } from '@/contexts/ToastContext';
 
@@ -61,39 +62,39 @@ export default function AudioScreen() {
           </View>
 
           <View style={styles.controls}>
-            <Pressable
-              style={({ pressed }) => [styles.controlBtn, pressed && styles.pressed]}
+            <PressableScale
+              style={styles.controlBtn}
               onPress={() => showToast('Back 15 seconds')}
               accessibilityRole="button"
               accessibilityLabel="Back 15 seconds"
             >
               <Text style={styles.controlText}>↶15</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.playBtn, pressed && styles.pressed]}
+            </PressableScale>
+            <PressableScale
+              style={styles.playBtn}
               onPress={togglePlay}
               accessibilityRole="button"
               accessibilityLabel={playing ? 'Pause audio' : 'Play audio'}
             >
               <Text style={styles.playText}>{playing ? 'Ⅱ' : '▶'}</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.controlBtn, pressed && styles.pressed]}
+            </PressableScale>
+            <PressableScale
+              style={styles.controlBtn}
               onPress={() => showToast('Forward 15 seconds')}
               accessibilityRole="button"
               accessibilityLabel="Forward 15 seconds"
             >
               <Text style={styles.controlText}>15↷</Text>
-            </Pressable>
+            </PressableScale>
           </View>
 
           <View style={styles.optionsRow}>
-            <Pressable style={styles.optionLink} onPress={() => showToast('Sleep timer options')}>
+            <PressableScale style={styles.optionLink} onPress={() => showToast('Sleep timer options')}>
               <Text style={styles.optionText}>Sleep timer</Text>
-            </Pressable>
-            <Pressable style={styles.optionLink} onPress={() => showToast('Playback speed set to 1×')}>
+            </PressableScale>
+            <PressableScale style={styles.optionLink} onPress={() => showToast('Playback speed set to 1×')}>
               <Text style={styles.optionText}>1× speed</Text>
-            </Pressable>
+            </PressableScale>
           </View>
         </View>
       </ScrollView>
@@ -245,8 +246,5 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: '700',
     color: DesignColors.brown,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

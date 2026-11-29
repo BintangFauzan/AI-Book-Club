@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { onTranslateTask } from 'expo-translate-text';
+import { onGetLanguageAvailability, onTranslateTask } from 'expo-translate-text';
 
 import { mapHighlightRanges, segmentParagraph } from '@/helpers/translation';
 import {
+  isLanguageInstalled,
   loadPageTranslation,
   savePageTranslation,
   translatePage,
@@ -19,6 +20,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 jest.mock('expo-translate-text', () => ({
+  onGetLanguageAvailability: jest.fn(),
   onTranslateTask: jest.fn(),
 }));
 
@@ -31,6 +33,9 @@ jest.mock('@/helpers/log', () => ({
 }));
 
 const translateMock = onTranslateTask as jest.MockedFunction<typeof onTranslateTask>;
+const availabilityMock = onGetLanguageAvailability as jest.MockedFunction<
+  typeof onGetLanguageAvailability
+>;
 const getItemMock = AsyncStorage.getItem as jest.MockedFunction<typeof AsyncStorage.getItem>;
 const setItemMock = AsyncStorage.setItem as jest.MockedFunction<typeof AsyncStorage.setItem>;
 
@@ -93,6 +98,16 @@ describe('translatePage', () => {
     const result = await translatePage(['Halo', 'Dunia'], [], 'en');
 
     expect(result).toEqual({ paragraphs: ['Hello', 'Dunia'], quotes: {} });
+  });
+});
+
+describe('isLanguageInstalled', () => {
+  it('hanya true bila status model "installed"', async () => {
+    availabilityMock.mockResolvedValue('installed');
+    await expect(isLanguageInstalled('id')).resolves.toBe(true);
+
+    availabilityMock.mockResolvedValue('supported');
+    await expect(isLanguageInstalled('id')).resolves.toBe(false);
   });
 });
 

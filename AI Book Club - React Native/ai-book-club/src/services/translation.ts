@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { onTranslateTask } from 'expo-translate-text';
+import { onGetLanguageAvailability, onTranslateTask } from 'expo-translate-text';
 
 import { logError, logInput, logOutput, logStart, logSuccess } from '@/helpers/log';
 
@@ -21,6 +21,29 @@ export type QuoteInput = {
 };
 
 const KEY_PREFIX = '@folio_translations';
+
+/*
+  iOS/Android hanya memberi tahu model sudah terpasang atau belum, tanpa progres unduhan.
+  Sumber dicek sebagai 'en' karena modul native memperlakukan English selalu terpasang;
+  yang benar-benar dicek adalah model bahasa target.
+*/
+export async function isLanguageInstalled(language: LanguageCode): Promise<boolean> {
+  try {
+    const status = await onGetLanguageAvailability({
+      sourceLangCode: 'en',
+      targetLangCode: language,
+      preferredStrategy: 'highFidelity',
+    });
+    return status === 'installed';
+  } catch (err: unknown) {
+    // Gagal mengecek bukan alasan menahan terjemahan; anggap terpasang.
+    logError('TRANSLATION', 'Failed to check language availability', {
+      functionName: 'isLanguageInstalled()',
+      reason: err instanceof Error ? err.message : String(err),
+    });
+    return true;
+  }
+}
 
 function pageKey(bookId: string, language: LanguageCode, page: number): string {
   // shortcut: cache satu key per halaman tanpa batas jumlah; AsyncStorage Android berbagi kuota ~6MB.

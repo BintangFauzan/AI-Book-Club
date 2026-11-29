@@ -1,6 +1,7 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { DesignColors, Fonts, Type } from '@/constants/theme';
 import { ProgressBar } from '@/components/ProgressBar';
+import { PressableScale } from '@/components/PressableScale';
 
 type BookCardProps = {
   coverText: string;
@@ -43,9 +44,9 @@ export function BookCard({
           <Text style={styles.tiny}>Page {page}</Text>
           <Text style={styles.tiny}>of {totalPage}</Text>
         </View>
-        <Pressable style={styles.continueBtn} onPress={onContinue} accessibilityRole="button">
+        <PressableScale style={styles.continueBtn} onPress={onContinue} accessibilityRole="button">
           <Text style={styles.continueText}>Continue reading</Text>
-        </Pressable>
+        </PressableScale>
       </View>
     </View>
   );

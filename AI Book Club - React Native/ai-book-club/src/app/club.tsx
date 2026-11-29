@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DesignColors, Fonts, Type } from '@/constants/theme';
@@ -9,6 +9,7 @@ import { Tag } from '@/components/Tag';
 import { ProgressBar } from '@/components/ProgressBar';
 import { DialogClub } from '@/components/DialogClub';
 import { Toast } from '@/components/Toast';
+import { PressableScale } from '@/components/PressableScale';
 import { useClub } from '@/contexts/ClubContext';
 import { useToast } from '@/contexts/ToastContext';
 
@@ -32,14 +33,14 @@ export default function ClubScreen() {
           <BrandHeader onProfile={() => showToast('Profile and reading preferences')} />
           <Text style={styles.eyebrow}>READ TOGETHER</Text>
           <View style={styles.top}>
-            <Pressable
+            <PressableScale
               style={styles.clubSwitch}
               onPress={() => setDialogVisible(true)}
               accessibilityRole="button"
               accessibilityLabel={`Switch club, currently ${clubName}`}
             >
               <Text style={styles.clubSwitchText}>{clubName}⌄</Text>
-            </Pressable>
+            </PressableScale>
             <Avatar label="8" size={38} />
           </View>
 
@@ -74,25 +75,25 @@ export default function ClubScreen() {
                 <Avatar label="J" size={36} fontSize={12} style={[styles.faceBase, styles.faceOverlap]} />
                 <Avatar label="S" size={36} fontSize={12} style={[styles.faceBase, styles.faceOverlap]} />
               </View>
-              <Pressable
-                style={({ pressed }) => [styles.joinBtn, pressed && styles.pressed]}
+              <PressableScale
+                style={styles.joinBtn}
                 onPress={() => showToast('Joining live reading room…')}
                 accessibilityRole="button"
               >
                 <Text style={styles.joinText}>Join call ↗</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           </View>
 
           <View style={styles.sectionHead}>
             <Text style={styles.h2}>Discussion</Text>
-            <Pressable
+            <PressableScale
               style={styles.viewAll}
               onPress={() => showToast('Opened all discussion posts')}
               accessibilityRole="button"
             >
               <Text style={styles.linkText}>View all</Text>
-            </Pressable>
+            </PressableScale>
           </View>
 
           <View style={styles.discussion}>
@@ -106,13 +107,13 @@ export default function ClubScreen() {
                 Which part of your process feels most alive when you stop trying to control the
                 outcome?
               </Text>
-              <Pressable
+              <PressableScale
                 style={styles.replyBtn}
                 onPress={() => showToast('Reply box opened')}
                 accessibilityRole="button"
               >
                 <Text style={styles.linkText}>♡ 6 · Reply</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           </View>
 
@@ -123,32 +124,28 @@ export default function ClubScreen() {
             </View>
             <Text style={styles.muted}>Where do your best ideas show up?</Text>
             {pollOptions.map((option) => (
-              <Pressable
+              <PressableScale
                 key={option}
-                style={({ pressed }) => [
-                  styles.pollOption,
-                  pollSelected === option && styles.pollSelected,
-                  pressed && styles.pressed,
-                ]}
+                style={[styles.pollOption, pollSelected === option && styles.pollSelected]}
                 onPress={() => votePoll(option)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: pollSelected === option }}
               >
                 <Text style={styles.pollOptionText}>{option}</Text>
-              </Pressable>
+              </PressableScale>
             ))}
             {pollSelected && (
               <Text style={styles.pollResult}>Your vote: {pollSelected} · 18 votes</Text>
             )}
           </View>
 
-          <Pressable
-            style={({ pressed }) => [styles.startWrap, pressed && styles.pressed]}
+          <PressableScale
+            style={styles.startWrap}
             onPress={() => showToast('New discussion post composer opened')}
             accessibilityRole="button"
           >
             <Text style={styles.startText}>＋ Start a discussion</Text>
-          </Pressable>
+          </PressableScale>
         </View>
       </ScrollView>
     </View>
@@ -407,8 +404,5 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: '700',
     color: '#fff',
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

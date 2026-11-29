@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  Pressable,
   Modal,
   ActivityIndicator,
 } from 'react-native';
@@ -20,6 +19,7 @@ import { MiniCover } from '@/components/MiniCover';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
 import { ProgressBar } from '@/components/ProgressBar';
+import { PressableScale } from '@/components/PressableScale';
 import { useBooks } from '@/contexts/BookContext';
 import { useHighlights } from '@/contexts/HighlightContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -127,7 +127,7 @@ export default function HomeScreen() {
                 onContinue={() => router.push(`/reader?bookId=${books[0].id}`)}
               />
             ) : (
-              <Pressable
+              <PressableScale
                 style={styles.startButton}
                 onPress={handlePickPdf}
                 disabled={importing}
@@ -135,7 +135,7 @@ export default function HomeScreen() {
                 accessibilityLabel="Mulai Membaca"
               >
                 <Text style={styles.startButtonText}>Mulai Membaca</Text>
-              </Pressable>
+              </PressableScale>
             )
           ) : null}
 
@@ -159,7 +159,7 @@ export default function HomeScreen() {
 
           <View style={styles.sectionHead}>
             <Text style={styles.h2}>For your next chapter</Text>
-            <Pressable
+            <PressableScale
               style={styles.textLink}
               onPress={() => {
                 showToast('See all');
@@ -168,12 +168,12 @@ export default function HomeScreen() {
               accessibilityRole="button"
             >
               <Text style={styles.textLinkText}>See all</Text>
-            </Pressable>
+            </PressableScale>
           </View>
 
           <View style={styles.nextChapter}>
             {loaded && books.length === 0 ? (
-              <Pressable
+              <PressableScale
                 style={styles.importCard}
                 onPress={handlePickPdf}
                 disabled={importing}
@@ -189,10 +189,10 @@ export default function HomeScreen() {
                   </Text>
                   <Text style={styles.nextAuthor}>Tambah PDF dari perangkat</Text>
                 </View>
-              </Pressable>
+              </PressableScale>
             ) : null}
             {books.map((book) => (
-              <Pressable
+              <PressableScale
                 key={book.id}
                 style={styles.nextCard}
                 onPress={() => router.push(`/reader?bookId=${book.id}`)}
@@ -212,19 +212,19 @@ export default function HomeScreen() {
                     <Text style={styles.nextPercent}>{book.progressPercent}%</Text>
                   </View>
                 </View>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         </View>
       </ScrollView>
-      <Pressable
+      <PressableScale
         style={[styles.musicButton, { bottom: insets.bottom }]}
         onPress={toggleMusic}
         accessibilityRole="button"
         accessibilityLabel={playerStatus.playing ? 'Jeda musik' : 'Putar musik'}
       >
         <Text style={styles.musicIcon}>{playerStatus.playing ? '❚❚' : '▶'}</Text>
-      </Pressable>
+      </PressableScale>
     </View>
   );
 }

@@ -20,10 +20,16 @@ import {
 } from '@/helpers/log';
 import { mapHighlightRanges } from '@/helpers/translation';
 import type { HighlightRange } from '@/helpers/translation';
-import { loadPageTranslation, savePageTranslation, translatePage } from '@/services/translation';
+import {
+  isLanguageInstalled,
+  loadPageTranslation,
+  savePageTranslation,
+  translatePage,
+} from '@/services/translation';
 import type { LanguageCode, PageTranslation } from '@/services/translation';
 
 export type ReaderLanguage = LanguageCode | 'or';
+export type TranslationStatus = 'idle' | 'downloading' | 'translating';
 
 type ReaderContextValue = {
   book: Book | undefined;
@@ -41,6 +47,7 @@ type ReaderContextValue = {
   language: ReaderLanguage;
   setLanguage: (language: ReaderLanguage) => void;
   translating: boolean;
+  translationStatus: TranslationStatus;
   displayParagraphs: string[];
   translatedHighlights: HighlightRange[];
 };
@@ -64,6 +71,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
   const [translation, setTranslation] = useState<
     { key: string; data: PageTranslation } | { key: string; error: true } | null
   >(null);
+  const [translationStatus, setTranslationStatus] = useState<TranslationStatus>('idle');
   const language: ReaderLanguage = languageChoice.bookId === bookId ? languageChoice.value : 'or';
   const setLanguage = useCallback(
     function setLanguage(value: ReaderLanguage) {
@@ -112,6 +120,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
       if (!book || language === 'or' || !hasReadableText) return;
 
       let cancelled = false;
+      let poll: ReturnType<typeof setInterval> | undefined;
       const key = `${book.id}:${language}:${current}`;
       const targetLanguage: LanguageCode = language;
       const targetPage = current;
@@ -121,35 +130,85 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
         .filter((highlight) => highlight.text)
         .map((highlight) => ({ id: highlight.id, text: highlight.text }));
 
+      function stopPoll() {
+        if (poll !== undefined) {
+          clearInterval(poll);
+          poll = undefined;
+        }
+      }
+
+      /* Tidak ada event progres dari native, jadi status unduhan dipantau lewat polling. */
+      function watchModelDownload() {
+        setTranslationStatus('downloading');
+        poll = setInterval(function checkModel() {
+          isLanguageInstalled(targetLanguage).then(function updateStatus(installed) {
+            if (cancelled || !installed) return;
+            stopPoll();
+            setTranslationStatus('translating');
+          });
+        }, 2000);
+      }
+
+      function startPhase(withModelCheck: boolean): Promise<void> {
+        if (!withModelCheck) {
+          setTranslationStatus('translating');
+          return Promise.resolve();
+        }
+        return isLanguageInstalled(targetLanguage).then(function setPhase(installed) {
+          if (cancelled) return;
+          if (installed) {
+            setTranslationStatus('translating');
+          } else {
+            watchModelDownload();
+          }
+        });
+      }
+
+      function finishTranslation() {
+        stopPoll();
+        setTranslationStatus('idle');
+      }
+
       loadPageTranslation(book.id, targetLanguage, targetPage)
         .then(function useCachedPage(cached) {
           if (cancelled) return null;
           if (!cached) {
-            return translatePage(sourceParagraphs, quotes, targetLanguage).then(function saveNewPage(data) {
+            return startPhase(true).then(function runTranslation() {
               if (cancelled) return null;
-              setTranslation({ key, data });
-              savePageTranslation(book.id, targetLanguage, targetPage, data);
-              return null;
+              return translatePage(sourceParagraphs, quotes, targetLanguage).then(function saveNewPage(data) {
+                if (cancelled) return null;
+                setTranslation({ key, data });
+                savePageTranslation(book.id, targetLanguage, targetPage, data);
+                finishTranslation();
+                return null;
+              });
             });
           }
           const missingQuotes = quotes.filter((quote) => !cached.quotes[quote.id]);
           if (missingQuotes.length === 0) {
             setTranslation({ key, data: cached });
+            finishTranslation();
             return null;
           }
-          return translatePage([], missingQuotes, targetLanguage).then(function mergeQuotes(extra) {
+          return startPhase(false).then(function translateMissingQuotes() {
             if (cancelled) return null;
-            const merged = {
-              paragraphs: cached.paragraphs,
-              quotes: { ...cached.quotes, ...extra.quotes },
-            };
-            setTranslation({ key, data: merged });
-            savePageTranslation(book.id, targetLanguage, targetPage, merged);
-            return null;
+            return translatePage([], missingQuotes, targetLanguage).then(function mergeQuotes(extra) {
+              if (cancelled) return null;
+              const merged = {
+                paragraphs: cached.paragraphs,
+                quotes: { ...cached.quotes, ...extra.quotes },
+              };
+              setTranslation({ key, data: merged });
+              savePageTranslation(book.id, targetLanguage, targetPage, merged);
+              finishTranslation();
+              return null;
+            });
           });
         })
         .catch(function onTranslateError(err: unknown) {
           if (cancelled) return;
+          stopPoll();
+          setTranslationStatus('idle');
           const code = err instanceof Error && 'code' in err ? String(err.code) : '?';
           const detail = err instanceof Error ? err.message : String(err);
           setTranslation({ key, error: true });
@@ -163,7 +222,11 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
 
       return function cancelTranslation() {
         cancelled = true;
+        stopPoll();
+        // Reset supaya status dari buku/halaman sebelumnya tidak tampil sesaat di halaman baru.
+        setTranslationStatus('idle');
       };
+
     },
     [book, current, hasReadableText, language, pageHighlights, showToast]
   );
@@ -235,6 +298,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
       language,
       setLanguage,
       translating,
+      translationStatus,
       displayParagraphs,
       translatedHighlights,
     }),
@@ -253,6 +317,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
       language,
       setLanguage,
       translating,
+      translationStatus,
       displayParagraphs,
       translatedHighlights,
     ]
