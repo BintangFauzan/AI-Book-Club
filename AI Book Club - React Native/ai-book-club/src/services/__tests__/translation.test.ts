@@ -71,7 +71,11 @@ describe('translatePage', () => {
 
     expect(translateMock).toHaveBeenCalledWith({
       input: ['Halo', 'Dunia', 'kutipan'],
+      sourceLangCode: 'auto',
       targetLangCode: 'en',
+      preferredStrategy: 'highFidelity',
+      requiresWifi: false,
+      requireCharging: false,
     });
     expect(result).toEqual({
       paragraphs: ['Hello', 'World'],

@@ -150,11 +150,14 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
         })
         .catch(function onTranslateError(err: unknown) {
           if (cancelled) return;
+          const code = err instanceof Error && 'code' in err ? String(err.code) : '?';
+          const detail = err instanceof Error ? err.message : String(err);
           setTranslation({ key, error: true });
-          showToast('Gagal menerjemahkan halaman. Periksa koneksi untuk unduh model bahasa.');
+          // Tampilkan kode asli dari native supaya penyebab bisa dibaca langsung di HP.
+          showToast(`Gagal menerjemahkan (${code}): ${detail}`);
           logError('TRANSLATION', 'Failed to translate page', {
             functionName: 'translateCurrentPage()',
-            reason: err instanceof Error ? err.message : String(err),
+            reason: `${code} ${detail}`,
           });
         });
 

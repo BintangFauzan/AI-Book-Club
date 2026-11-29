@@ -82,7 +82,16 @@ export function translatePage(
   logInput('TRANSLATION', 'quotes', quotes.length);
 
   function runTask() {
-    return onTranslateTask({ input, targetLangCode: language });
+    // expo-translate-text 0.4.0 selalu mengirim keenam field; field undefined ditolak
+    // Map<String, Any> Kotlin ("Value is undefined, expected an Object"), jadi isi semua.
+    return onTranslateTask({
+      input,
+      sourceLangCode: 'auto',
+      targetLangCode: language,
+      preferredStrategy: 'highFidelity',
+      requiresWifi: false,
+      requireCharging: false,
+    });
   }
 
   const run = queue.then(runTask, runTask);
