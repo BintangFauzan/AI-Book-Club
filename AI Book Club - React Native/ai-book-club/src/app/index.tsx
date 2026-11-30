@@ -21,6 +21,7 @@ import { Toast } from '@/components/Toast';
 import { ProgressBar } from '@/components/ProgressBar';
 import { PressableScale } from '@/components/PressableScale';
 import { useBooks } from '@/contexts/BookContext';
+import type { Book } from '@/contexts/BookContext';
 import { useHighlights } from '@/contexts/HighlightContext';
 import { useToast } from '@/contexts/ToastContext';
 
@@ -75,6 +76,19 @@ export default function HomeScreen() {
     ? books.find((book) => book.id === currentQuote.bookId)
     : undefined;
 
+  // Buku terakhir dibaca; sebelum pernah dibaca, jatuh ke buku yang terakhir ditambahkan.
+  const currentBook = React.useMemo(
+    function selectLastReadBook() {
+      return books.reduce<Book | undefined>(function newer(latest, candidate) {
+        if (!latest) return candidate;
+        const latestTime = latest.lastReadAt ?? latest.addedAt;
+        const candidateTime = candidate.lastReadAt ?? candidate.addedAt;
+        return candidateTime > latestTime ? candidate : latest;
+      }, undefined);
+    },
+    [books]
+  );
+
   return (
     <View style={styles.container}>
       <Toast visible={toast.visible} message={toast.message} />
@@ -114,17 +128,17 @@ export default function HomeScreen() {
           </View>
 
           {loaded ? (
-            books.length > 0 ? (
+            currentBook ? (
               <BookCard
-                coverText={books[0].coverText}
-                coverColor={books[0].coverColor}
-                author={books[0].author}
-                title={books[0].title}
-                subtitle={`${books[0].progressPercent}% selesai · Halaman ${books[0].currentPage} / ${books[0].totalPages}`}
-                progressPercent={books[0].progressPercent}
-                page={String(books[0].currentPage)}
-                totalPage={String(books[0].totalPages)}
-                onContinue={() => router.push(`/reader?bookId=${books[0].id}`)}
+                coverText={currentBook.coverText}
+                coverColor={currentBook.coverColor}
+                author={currentBook.author}
+                title={currentBook.title}
+                subtitle={`${currentBook.progressPercent}% selesai · Halaman ${currentBook.currentPage} / ${currentBook.totalPages}`}
+                progressPercent={currentBook.progressPercent}
+                page={String(currentBook.currentPage)}
+                totalPage={String(currentBook.totalPages)}
+                onContinue={() => router.push(`/reader?bookId=${currentBook.id}`)}
               />
             ) : (
               <PressableScale

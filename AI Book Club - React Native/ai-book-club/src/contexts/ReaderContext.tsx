@@ -66,7 +66,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
   const { highlights } = useHighlights();
   const { showToast } = useToast();
   const book = books.find((b) => b.id === bookId);
-  const [page, setPage] = useState<number | null>(null);
+  const [page, setPage] = useState<{ bookId: string; page: number } | null>(null);
   const [fontFamily, setFontFamily] = useState<string>(Fonts.serif);
   const [fontSize, setFontSize] = useState(18);
   const [languageChoice, setLanguageChoice] = useState<{
@@ -92,7 +92,8 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     },
     [bookId]
   );
-  const currentPage = page ?? book?.currentPage ?? 1;
+  // Halaman disimpan bersama bookId supaya halaman buku lain tidak terbawa.
+  const currentPage = page && page.bookId === bookId ? page.page : book?.currentPage ?? 1;
 
   useEffect(
     function loadBookContent() {
@@ -172,12 +173,13 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
   const text = bookText && bookText.bookId === bookId ? bookText.text : '';
   const pages = useMemo(
     function splitPages() {
-      return text ? text.split('\n\n').filter(Boolean) : [];
+      // Jangan buang segmen kosong: satu segmen = satu halaman PDF, termasuk halaman tanpa teks.
+      return text ? text.split('\n\n') : [];
     },
     [text]
   );
   const total = pages.length > 0 ? pages.length : book?.totalPages ?? 0;
-  const hasReadableText = pages.length > 0 && total > 0;
+  const hasReadableText = pages.some((p) => p.trim().length > 0) && total > 0;
   const current = hasReadableText ? Math.max(1, Math.min(currentPage, total)) : 0;
   const percent = hasReadableText ? computeProgress(current, total) : 0;
   const content = hasReadableText ? pages[current - 1] : '';
@@ -325,6 +327,8 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
       logStart('READER', 'open reader');
       logInput('READER', 'bookId', book.id);
       logInput('READER', 'title', book.title);
+      // Buku yang baru dibuka tetap dihitung "terakhir dibaca" walau halaman belum berubah.
+      updateProgressRef.current(book.id, book.currentPage, book.progressPercent);
       logInput('READER', 'totalPages', book.totalPages);
       logInput('READER', 'currentPage', book.currentPage);
       logInput('READER', 'extractedCharacters', text.length);
@@ -342,15 +346,16 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
 
   const goTo = useCallback(
     function goTo(next: number) {
+      if (!bookId) return;
       logStart('READER', 'navigate page');
       logInput('READER', 'requestedPage', next);
       logInput('READER', 'currentPage', current);
       const target = Math.max(1, Math.min(next, total));
-      setPage(target);
+      setPage({ bookId, page: target });
       logOutput('READER', 'targetPage', target);
       logSuccess('READER', 'navigate page');
     },
-    [current, total]
+    [bookId, current, total]
   );
 
   const changeFontSize = useCallback(function changeFontSize(delta: number) {

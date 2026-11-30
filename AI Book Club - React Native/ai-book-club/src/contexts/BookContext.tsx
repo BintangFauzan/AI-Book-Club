@@ -29,9 +29,11 @@ export type Book = {
   totalPages: number;
   currentPage: number;
   progressPercent: number;
-  /* Hanya ada saat buku baru diimpor; teks disimpan terpisah di AsyncStorage. */
+  /* Hanya ada saat buku baru diimpor; teks disimpan terpisah di file. */
   text?: string;
   addedAt: string;
+  /* Diisi setiap buku dibuka atau halamannya berubah; dipakai Home untuk "lanjut membaca". */
+  lastReadAt?: string;
 };
 
 type BookContextValue = {
@@ -117,8 +119,9 @@ export function BookProvider({ children }: { children: ReactNode }) {
       logInput('BOOK_STORAGE', 'currentPage', currentPage);
       logInput('BOOK_STORAGE', 'progressPercent', progressPercent);
       setBooks((prev) => {
+        const lastReadAt = new Date().toISOString();
         const next = prev.map((b) =>
-          b.id === bookId ? { ...b, currentPage, progressPercent } : b
+          b.id === bookId ? { ...b, currentPage, progressPercent, lastReadAt } : b
         );
         saveBooksMeta(next).catch((err: unknown) => {
           logError('BOOK_STORAGE', 'Failed to persist progress update', {

@@ -226,15 +226,17 @@ export async function importBook(
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
 
+      // Simpan satu segmen per halaman PDF, termasuk halaman kosong, supaya nomor halaman tidak bergeser.
       parts.push(
         (content.items as { str: string }[])
           .map((it) => it.str)
           .join(' ')
+          .trim()
       );
       onProgress?.(totalPages > 0 ? 5 + Math.round((i / totalPages) * 95) : 100);
     }
 
-    text = parts.join('\n\n').trim();
+    text = parts.join('\n\n');
 
     logOutput('PDF_EXTRACT', 'extractedCharacters', text.length);
     logSuccess('PDF_EXTRACT', 'text extraction');

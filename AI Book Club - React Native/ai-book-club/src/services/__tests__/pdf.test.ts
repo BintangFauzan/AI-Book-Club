@@ -16,6 +16,9 @@ type FileInfo = {
 type PdfMock = {
   numPages: number;
   getMetadata: () => Promise<Record<string, unknown>>;
+  getPage?: (index: number) => Promise<{
+    getTextContent: () => Promise<{ items: { str: string }[] }>;
+  }>;
 };
 
 // Factory mock tidak bergantung pada variabel luar.
@@ -129,6 +132,29 @@ describe('PDF storage import', () => {
     expect(mockGetDocument).toHaveBeenCalledWith(
       expect.objectContaining({ worker: expect.anything() }),
     );
+  });
+
+  it('keeps one segment per PDF page, including empty pages', async () => {
+    const pageTexts = ['Halaman satu', '', 'Halaman tiga'];
+    mockGetDocument.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 3,
+        getMetadata: async () => ({}),
+        getPage: async (index: number) => ({
+          getTextContent: async () => ({
+            items: pageTexts[index - 1] ? [{ str: pageTexts[index - 1] }] : [],
+          }),
+        }),
+      }),
+      destroy: jest.fn(async () => {}),
+    });
+
+    const book = await importBook('source.pdf', 'source.pdf');
+
+    expect(book.totalPages).toBe(3);
+    expect(book.text?.split('\n\n')).toHaveLength(3);
+    expect(book.text?.split('\n\n')[1]).toBe('');
+    expect(book.text?.split('\n\n')[2]).toBe('Halaman tiga');
   });
 
   it('creates a missing directory', async () => {
