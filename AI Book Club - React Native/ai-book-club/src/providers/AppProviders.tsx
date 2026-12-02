@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { BookProvider } from '@/contexts/BookContext';
 import { HighlightProvider } from '@/contexts/HighlightContext';
+import { HabitProvider } from '@/contexts/HabitContext';
 import { ReaderProvider } from '@/contexts/ReaderContext';
 import { ClubProvider } from '@/contexts/ClubContext';
 import { AudioProvider } from '@/contexts/AudioContext';
@@ -12,11 +13,13 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <ToastProvider>
       <BookProvider>
         <HighlightProvider>
-          <ReaderProvider>
-            <ClubProvider>
-              <AudioProvider>{children}</AudioProvider>
-            </ClubProvider>
-          </ReaderProvider>
+          <HabitProvider>
+            <ReaderProvider>
+              <ClubProvider>
+                <AudioProvider>{children}</AudioProvider>
+              </ClubProvider>
+            </ReaderProvider>
+          </HabitProvider>
         </HighlightProvider>
       </BookProvider>
     </ToastProvider>

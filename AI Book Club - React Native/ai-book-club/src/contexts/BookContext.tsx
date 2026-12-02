@@ -41,6 +41,8 @@ type BookContextValue = {
   loaded: boolean;
   importing: boolean;
   importProgress: number;
+  /* Buku terakhir dibaca; sebelum pernah dibaca, buku yang terakhir ditambahkan. */
+  lastReadBook: Book | undefined;
   addBook: (book: Book) => Promise<void>;
   updateProgress: (bookId: string, currentPage: number, progressPercent: number) => void;
   importBookFromDevice: () => Promise<Book | null>;
@@ -207,12 +209,25 @@ export function BookProvider({ children }: { children: ReactNode }) {
     [books]
   );
 
+  const lastReadBook = useMemo(
+    function selectLastReadBook() {
+      return books.reduce<Book | undefined>(function newer(latest, candidate) {
+        if (!latest) return candidate;
+        const latestTime = latest.lastReadAt ?? latest.addedAt;
+        const candidateTime = candidate.lastReadAt ?? candidate.addedAt;
+        return candidateTime > latestTime ? candidate : latest;
+      }, undefined);
+    },
+    [books]
+  );
+
   const value = useMemo(
     () => ({
       books,
       loaded,
       importing,
       importProgress,
+      lastReadBook,
       addBook,
       updateProgress,
       importBookFromDevice,
@@ -223,6 +238,7 @@ export function BookProvider({ children }: { children: ReactNode }) {
       loaded,
       importing,
       importProgress,
+      lastReadBook,
       addBook,
       updateProgress,
       importBookFromDevice,

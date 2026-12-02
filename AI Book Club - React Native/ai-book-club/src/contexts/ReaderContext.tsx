@@ -3,12 +3,18 @@ import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { useGlobalSearchParams } from 'expo-router';
 
-import { Fonts } from '@/constants/theme';
+import { DesignColors, Fonts } from '@/constants/theme';
 import { useBooks } from '@/contexts/BookContext';
 import type { Book } from '@/contexts/BookContext';
 import { useHighlights } from '@/contexts/HighlightContext';
 import { useToast } from '@/contexts/ToastContext';
 import { computeProgress } from '@/helpers/book';
+import {
+  groupHighlightsByParagraph,
+  groupRangesByParagraph,
+  tokenize,
+} from '@/helpers/reader';
+import type { PendingSelection, Range, TextToken } from '@/helpers/reader';
 import {
   logComplete,
   logError,
@@ -22,6 +28,7 @@ import {
 import { mapHighlightRanges } from '@/helpers/translation';
 import type { HighlightRange } from '@/helpers/translation';
 import { loadBookText } from '@/services/bookStorage';
+import type { Highlight } from '@/services/highlights';
 import {
   isLanguageInstalled,
   loadPageTranslation,
@@ -42,6 +49,31 @@ type ReaderContextValue = {
   percent: number;
   paragraphs: string[];
   goTo: (page: number) => void;
+  changePage: (page: number) => void;
+  bookHighlights: Highlight[];
+  tokensByParagraph: TextToken[][];
+  highlightsByParagraph: Map<number, Highlight[]>;
+  rangesByParagraph: Map<number, HighlightRange[]>;
+  selection: Range | null;
+  pending: PendingSelection | null;
+  highlightColor: string;
+  setHighlightColor: (color: string) => void;
+  draftColor: string;
+  setDraftColor: (color: string) => void;
+  draftNote: string;
+  setDraftNote: (note: string) => void;
+  openEditorFor: (highlight: Highlight) => void;
+  openEditorById: (id: string) => void;
+  closeEditor: () => void;
+  handleWordPress: (
+    page: number,
+    index: number,
+    start: number,
+    end: number,
+    tapTime: number
+  ) => void;
+  saveHighlight: (tapTime: number) => void;
+  removeHighlight: () => void;
   fontFamily: string;
   fontSize: number;
   setFontFamily: (fontFamily: string) => void;
@@ -63,7 +95,7 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
   const params = useGlobalSearchParams();
   const bookId = typeof params.bookId === 'string' ? params.bookId : undefined;
   const { books, loaded, updateProgress } = useBooks();
-  const { highlights } = useHighlights();
+  const { highlights, saveHighlight: storeHighlight, removeHighlight: deleteHighlight } = useHighlights();
   const { showToast } = useToast();
   const book = books.find((b) => b.id === bookId);
   const [page, setPage] = useState<{ bookId: string; page: number } | null>(null);
@@ -78,6 +110,11 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     { key: string; data: PageTranslation } | { key: string; error: true } | null
   >(null);
   const [translationStatus, setTranslationStatus] = useState<TranslationStatus>('idle');
+  const [highlightColor, setHighlightColor] = useState<string>(DesignColors.sand);
+  const [selection, setSelection] = useState<Range | null>(null);
+  const [pending, setPending] = useState<PendingSelection | null>(null);
+  const [draftColor, setDraftColor] = useState<string>(DesignColors.sand);
+  const [draftNote, setDraftNote] = useState('');
   const pendingProgress = useRef<{
     bookId: string;
     currentPage: number;
@@ -85,6 +122,10 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const updateProgressRef = useRef(updateProgress);
   const loggedBookId = useRef<string | null>(null);
+  const lastTap = useRef<{ page: number; index: number; start: number; time: number } | null>(
+    null
+  );
+  const selectionRef = useRef<Range | null>(null);
   const language: ReaderLanguage = languageChoice.bookId === bookId ? languageChoice.value : 'or';
   const setLanguage = useCallback(
     function setLanguage(value: ReaderLanguage) {
@@ -190,6 +231,34 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     [content]
   );
   const textLoaded = !bookId || bookText?.bookId === bookId;
+
+  const bookHighlights = useMemo(
+    function selectBookHighlights() {
+      return (bookId && highlights[bookId]) || [];
+    },
+    [bookId, highlights]
+  );
+
+  const tokensByParagraph = useMemo(
+    function tokenizeParagraphs() {
+      return paragraphs.map(tokenize);
+    },
+    [paragraphs]
+  );
+
+  const highlightsByParagraph = useMemo(
+    function selectParagraphHighlights() {
+      return groupHighlightsByParagraph(bookHighlights, current);
+    },
+    [bookHighlights, current]
+  );
+
+  useEffect(
+    function syncSelectionRef() {
+      selectionRef.current = selection;
+    },
+    [selection]
+  );
 
   const pageHighlights = useMemo(
     function selectPageHighlights() {
@@ -362,6 +431,141 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     setFontSize((size) => Math.max(12, Math.min(32, size + delta)));
   }, []);
 
+  const changePage = useCallback(
+    function changePage(next: number) {
+      setSelection(null);
+      setPending(null);
+      goTo(next);
+    },
+    [goTo]
+  );
+
+  const openEditorFor = useCallback(function openEditorFor(highlight: Highlight) {
+    setSelection(null);
+    setDraftColor(highlight.color);
+    setDraftNote(highlight.note);
+    setPending({
+      id: highlight.id,
+      page: highlight.page,
+      index: highlight.index,
+      start: highlight.start,
+      end: highlight.end,
+    });
+  }, []);
+
+  const closeEditor = useCallback(function closeEditor() {
+    setPending(null);
+    setSelection(null);
+  }, []);
+
+  const openEditorById = useCallback(
+    function openEditorById(id: string) {
+      const highlight = bookHighlights.find((item) => item.id === id);
+      if (highlight) openEditorFor(highlight);
+    },
+    [bookHighlights, openEditorFor]
+  );
+
+  const openEditor = useCallback(
+    function openEditor(range: Range) {
+      const existing = bookHighlights.find(
+        (h) =>
+          h.page === range.page &&
+          h.index === range.index &&
+          h.start === range.start &&
+          h.end === range.end
+      );
+      if (existing) {
+        openEditorFor(existing);
+        return;
+      }
+      setDraftColor(highlightColor);
+      setDraftNote('');
+      setPending(range);
+    },
+    [bookHighlights, highlightColor, openEditorFor]
+  );
+
+  const handleWordPress = useCallback(
+    function handleWordPress(
+      page: number,
+      index: number,
+      start: number,
+      end: number,
+      tapTime: number
+    ) {
+      const existing = bookHighlights.find(
+        (h) => h.page === page && h.index === index && start >= h.start && start < h.end
+      );
+      if (existing) {
+        openEditorFor(existing);
+        lastTap.current = null;
+        return;
+      }
+      const previous = lastTap.current;
+      const isDoubleTap =
+        previous !== null &&
+        previous.page === page &&
+        previous.index === index &&
+        previous.start === start &&
+        tapTime - previous.time < 350;
+      if (!isDoubleTap) {
+        lastTap.current = { page, index, start, time: tapTime };
+        return;
+      }
+      lastTap.current = null;
+      const activeSelection = selectionRef.current;
+      if (activeSelection && activeSelection.page === page && activeSelection.index === index) {
+        const range = {
+          page,
+          index,
+          start: Math.min(activeSelection.start, start),
+          end: Math.max(activeSelection.end, end),
+        };
+        setSelection(range);
+        openEditor(range);
+        return;
+      }
+      setSelection({ page, index, start, end });
+      showToast('Dobel ketuk kata akhir untuk menandai kutipan');
+    },
+    [bookHighlights, openEditor, openEditorFor, showToast]
+  );
+
+  const saveHighlight = useCallback(
+    function saveHighlight(tapTime: number) {
+      if (!book || !pending) return;
+      const id = pending.id ?? `${pending.page}:${pending.index}:${pending.start}:${pending.end}`;
+      const highlight: Highlight = {
+        id,
+        page: pending.page,
+        index: pending.index,
+        start: pending.start,
+        end: pending.end,
+        color: draftColor,
+        note: draftNote.trim(),
+        text: paragraphs[pending.index].slice(pending.start, pending.end).trim(),
+        savedAt: tapTime,
+      };
+      storeHighlight(book.id, highlight);
+      setPending(null);
+      setSelection(null);
+      showToast('Kutipan disimpan');
+    },
+    [book, pending, paragraphs, draftColor, draftNote, storeHighlight, showToast]
+  );
+
+  const removeHighlight = useCallback(
+    function removeHighlight() {
+      if (!book || !pending || !pending.id) return;
+      deleteHighlight(book.id, pending.id);
+      setPending(null);
+      setSelection(null);
+      showToast('Kutipan dihapus');
+    },
+    [book, pending, deleteHighlight, showToast]
+  );
+
   const translationKey = bookId ? `${bookId}:${language}:${current}` : '';
   const activeTranslation =
     translation && translation.key === translationKey && 'data' in translation
@@ -377,6 +581,12 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
     },
     [activeTranslation, pageHighlights]
   );
+  const rangesByParagraph = useMemo(
+    function selectParagraphRanges() {
+      return groupRangesByParagraph(translatedHighlights);
+    },
+    [translatedHighlights]
+  );
 
   const value = useMemo(
     () => ({
@@ -388,6 +598,25 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
       percent,
       paragraphs,
       goTo,
+      changePage,
+      bookHighlights,
+      tokensByParagraph,
+      highlightsByParagraph,
+      rangesByParagraph,
+      selection,
+      pending,
+      highlightColor,
+      setHighlightColor,
+      draftColor,
+      setDraftColor,
+      draftNote,
+      setDraftNote,
+      openEditorFor,
+      openEditorById,
+      closeEditor,
+      handleWordPress,
+      saveHighlight,
+      removeHighlight,
       fontFamily,
       fontSize,
       setFontFamily,
@@ -409,6 +638,22 @@ export function ReaderProvider({ children }: { children: ReactNode }) {
       percent,
       paragraphs,
       goTo,
+      changePage,
+      bookHighlights,
+      tokensByParagraph,
+      highlightsByParagraph,
+      rangesByParagraph,
+      selection,
+      pending,
+      highlightColor,
+      draftColor,
+      draftNote,
+      openEditorFor,
+      openEditorById,
+      closeEditor,
+      handleWordPress,
+      saveHighlight,
+      removeHighlight,
       fontFamily,
       fontSize,
       changeFontSize,

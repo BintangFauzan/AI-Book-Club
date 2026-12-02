@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { DesignColors, FontOptions, Fonts, Type } from '@/constants/theme';
 import { BrandHeader } from '@/components/BrandHeader';
@@ -24,9 +24,7 @@ import { ReaderParagraph } from '@/components/ReaderParagraph';
 import { useReader } from '@/contexts/ReaderContext';
 import type { ReaderLanguage } from '@/contexts/ReaderContext';
 import { useToast } from '@/contexts/ToastContext';
-import { useHighlights } from '@/contexts/HighlightContext';
-import { groupHighlightsByParagraph, groupRangesByParagraph, tokenize } from '@/helpers/reader';
-import type { PendingSelection, Range } from '@/helpers/reader';
+import { useHabits } from '@/contexts/HabitContext';
 import type { HighlightRange } from '@/helpers/translation';
 import type { Highlight } from '@/services/highlights';
 import { TRANSLATE_LANGUAGES } from '@/services/translation';
@@ -49,52 +47,58 @@ export default function ReaderScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { toast, showToast } = useToast();
-  const { book, loaded, hasReadableText, current, total, percent, paragraphs, goTo, fontFamily, fontSize, setFontFamily, changeFontSize, language, setLanguage, translating, translationStatus, displayParagraphs, translatedHighlights } = useReader();
-  const { highlights, saveHighlight: storeHighlight, removeHighlight: deleteHighlight } = useHighlights();
+  const {
+    book,
+    loaded,
+    hasReadableText,
+    current,
+    total,
+    percent,
+    paragraphs,
+    changePage,
+    tokensByParagraph,
+    highlightsByParagraph,
+    rangesByParagraph,
+    selection,
+    pending,
+    highlightColor,
+    setHighlightColor,
+    draftColor,
+    setDraftColor,
+    draftNote,
+    setDraftNote,
+    openEditorFor,
+    openEditorById,
+    closeEditor,
+    handleWordPress,
+    saveHighlight,
+    removeHighlight,
+    fontFamily,
+    fontSize,
+    setFontFamily,
+    changeFontSize,
+    language,
+    setLanguage,
+    translating,
+    translationStatus,
+    displayParagraphs,
+  } = useReader();
+  const { startReading, stopReading } = useHabits();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [highlightColor, setHighlightColor] = useState<string>(DesignColors.sand);
-  const [selection, setSelection] = useState<Range | null>(null);
-  const [pending, setPending] = useState<PendingSelection | null>(null);
-  const [draftColor, setDraftColor] = useState<string>(DesignColors.sand);
-  const [draftNote, setDraftNote] = useState('');
-  const lastTap = useRef<{ page: number; index: number; start: number; time: number } | null>(null);
-  const selectionRef = useRef<Range | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
-  const bookId = book?.id;
 
-  const bookHighlights = useMemo(
-    function selectBookHighlights() {
-      return (bookId && highlights[bookId]) || [];
-    },
-    [bookId, highlights]
-  );
-
-  const tokensByParagraph = useMemo(
-    function tokenizeParagraphs() {
-      return paragraphs.map(tokenize);
-    },
-    [paragraphs]
-  );
-
-  const highlightsByParagraph = useMemo(
-    function selectParagraphHighlights() {
-      return groupHighlightsByParagraph(bookHighlights, current);
-    },
-    [bookHighlights, current]
-  );
-
-  const rangesByParagraph = useMemo(
-    function selectParagraphRanges() {
-      return groupRangesByParagraph(translatedHighlights);
-    },
-    [translatedHighlights]
-  );
-
-  useEffect(
-    function syncSelectionRef() {
-      selectionRef.current = selection;
-    },
-    [selection]
+  /* Sesi membaca dihitung hanya saat tab Read fokus dan ada teks yang bisa dibaca. */
+  useFocusEffect(
+    useCallback(
+      function trackReadingSession() {
+        if (!hasReadableText) return;
+        startReading();
+        return function endReadingSession() {
+          stopReading();
+        };
+      },
+      [hasReadableText, startReading, stopReading],
+    ),
   );
 
   useEffect(
@@ -103,126 +107,6 @@ export default function ReaderScreen() {
     },
     [current]
   );
-
-  const openEditorFor = useCallback(function openEditorFor(highlight: Highlight) {
-    setSelection(null);
-    setDraftColor(highlight.color);
-    setDraftNote(highlight.note);
-    setPending({
-      id: highlight.id,
-      page: highlight.page,
-      index: highlight.index,
-      start: highlight.start,
-      end: highlight.end,
-    });
-  }, []);
-
-  const openEditorById = useCallback(
-    function openEditorById(id: string) {
-      const highlight = bookHighlights.find((item) => item.id === id);
-      if (highlight) openEditorFor(highlight);
-    },
-    [bookHighlights, openEditorFor]
-  );
-
-  function closeEditor() {
-    setPending(null);
-    setSelection(null);
-  }
-
-  const openEditor = useCallback(
-    function openEditor(range: Range) {
-      const existing = bookHighlights.find(
-        (h) =>
-          h.page === range.page &&
-          h.index === range.index &&
-          h.start === range.start &&
-          h.end === range.end
-      );
-      if (existing) {
-        openEditorFor(existing);
-        return;
-      }
-      setDraftColor(highlightColor);
-      setDraftNote('');
-      setPending(range);
-    },
-    [bookHighlights, highlightColor, openEditorFor]
-  );
-
-  const handleWordPress = useCallback(
-    function handleWordPress(page: number, index: number, start: number, end: number, tapTime: number) {
-      const existing = bookHighlights.find(
-        (h) => h.page === page && h.index === index && start >= h.start && start < h.end
-      );
-      if (existing) {
-        openEditorFor(existing);
-        lastTap.current = null;
-        return;
-      }
-      const previous = lastTap.current;
-      const isDoubleTap =
-        previous !== null &&
-        previous.page === page &&
-        previous.index === index &&
-        previous.start === start &&
-        tapTime - previous.time < 350;
-      if (!isDoubleTap) {
-        lastTap.current = { page, index, start, time: tapTime };
-        return;
-      }
-      lastTap.current = null;
-      const activeSelection = selectionRef.current;
-      if (activeSelection && activeSelection.page === page && activeSelection.index === index) {
-        const range = {
-          page,
-          index,
-          start: Math.min(activeSelection.start, start),
-          end: Math.max(activeSelection.end, end),
-        };
-        setSelection(range);
-        openEditor(range);
-        return;
-      }
-      setSelection({ page, index, start, end });
-      showToast('Dobel ketuk kata akhir untuk menandai kutipan');
-    },
-    [bookHighlights, openEditor, openEditorFor, showToast]
-  );
-
-  function saveHighlight(tapTime: number) {
-    if (!book || !pending) return;
-    const id = pending.id ?? `${pending.page}:${pending.index}:${pending.start}:${pending.end}`;
-    const highlight: Highlight = {
-      id,
-      page: pending.page,
-      index: pending.index,
-      start: pending.start,
-      end: pending.end,
-      color: draftColor,
-      note: draftNote.trim(),
-      text: paragraphs[pending.index].slice(pending.start, pending.end).trim(),
-      savedAt: tapTime,
-    };
-    storeHighlight(book.id, highlight);
-    setPending(null);
-    setSelection(null);
-    showToast('Kutipan disimpan');
-  }
-
-  function removeHighlight() {
-    if (!book || !pending || !pending.id) return;
-    deleteHighlight(book.id, pending.id);
-    setPending(null);
-    setSelection(null);
-    showToast('Kutipan dihapus');
-  }
-
-  function changePage(next: number) {
-    setSelection(null);
-    setPending(null);
-    goTo(next);
-  }
 
   if (!loaded) return <ActivityIndicator style={styles.loading} />;
   if (!book) {
@@ -246,7 +130,12 @@ export default function ReaderScreen() {
 
   return (
     <View style={styles.container}>
-      <Toast visible={toast.visible} message={toast.message} />
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        variant={toast.variant}
+        timerLabel={toast.timerLabel}
+      />
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} style={styles.scrollView}>
         <View style={[styles.padding, { paddingTop: insets.top + 8 }]}>
           <BrandHeader onProfile={() => showToast('Profil dan preferensi bacaan')} />

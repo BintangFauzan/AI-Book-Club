@@ -2,6 +2,10 @@ import { logInput, logOutput, logStart, logSuccess } from './log';
 
 const COVER_COLORS = ['#B7C8D2', '#9DA4AC', '#CFBEAE', '#E89C6C', '#9C7368'];
 
+/**
+ * Memilih warna cover secara deterministik dari palet berdasarkan hash judul,
+ * sehingga judul yang sama selalu mendapat warna yang sama.
+ */
 export function hashColor(title: string): string {
   logStart('BOOK_HELPER', 'hashColor');
   logInput('BOOK_HELPER', 'title', title);
@@ -15,6 +19,11 @@ export function hashColor(title: string): string {
   return color;
 }
 
+/**
+ * Mengubah judul menjadi teks cover: huruf kapital, dibungkus maksimal 3 baris
+ * dengan lebar 14 karakter per baris. Kata yang tidak muat dipotong dengan elipsis;
+ * judul kosong menghasilkan "BUKU".
+ */
 export function makeCoverText(title: string): string {
   logStart('BOOK_HELPER', 'makeCoverText');
   logInput('BOOK_HELPER', 'title', title);
@@ -39,6 +48,10 @@ export function makeCoverText(title: string): string {
   return coverText;
 }
 
+/**
+ * Menghitung persentase progres baca dari halaman saat ini terhadap total halaman.
+ * Hasil dibatasi 0-100; total halaman 0 atau negatif dianggap 0%.
+ */
 export function computeProgress(currentPage: number, totalPages: number): number {
   logStart('BOOK_HELPER', 'computeProgress');
   logInput('BOOK_HELPER', 'currentPage', currentPage);

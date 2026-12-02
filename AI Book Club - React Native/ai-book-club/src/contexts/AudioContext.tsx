@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
-import { useToast } from '@/contexts/ToastContext';
+const MUSIC = require('../../assets/audio/always-with-me.mp3');
 
 type AudioContextValue = {
   playing: boolean;
@@ -11,21 +12,34 @@ type AudioContextValue = {
 const AudioContext = createContext<AudioContextValue | null>(null);
 
 export function AudioProvider({ children }: { children: ReactNode }) {
-  const { showToast } = useToast();
-  const [playing, setPlaying] = useState(false);
+  const player = useAudioPlayer(MUSIC);
+  const status = useAudioPlayerStatus(player);
+
+  useEffect(
+    function startMusic() {
+      // expo-audio tidak punya opsi loop di hook; set imperatif setelah player dibuat.
+      // eslint-disable-next-line react-hooks/immutability
+      player.loop = true;
+      player.play();
+    },
+    [player]
+  );
 
   const togglePlay = useCallback(
     function togglePlay() {
-      setPlaying((prev) => {
-        const next = !prev;
-        showToast(next ? 'Playing chapter' : 'Playback paused');
-        return next;
-      });
+      if (status.playing) {
+        player.pause();
+      } else {
+        player.play();
+      }
     },
-    [showToast]
+    [player, status.playing]
   );
 
-  const value = useMemo(() => ({ playing, togglePlay }), [playing, togglePlay]);
+  const value = useMemo(
+    () => ({ playing: status.playing, togglePlay }),
+    [status.playing, togglePlay]
+  );
 
   return <AudioContext.Provider value={value}>{children}</AudioContext.Provider>;
 }
