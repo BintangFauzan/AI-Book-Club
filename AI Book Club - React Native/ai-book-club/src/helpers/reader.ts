@@ -16,7 +16,10 @@ export type Range = {
 
 export type PendingSelection = Range & { id?: string };
 
-/* Pecah paragraf jadi kata + posisi karakter supaya user bisa blok sebagian teks. */
+/**
+ * Memecah teks menjadi token kata beserta posisi awal/akhir karakternya,
+ * sehingga pengguna bisa memblok sebagian teks. Spasi setelah kata ikut masuk token.
+ */
 export function tokenize(text: string): TextToken[] {
   const tokens: TextToken[] = [];
   const pattern = /\S+\s*/g;
@@ -27,7 +30,10 @@ export function tokenize(text: string): TextToken[] {
   return tokens;
 }
 
-/* Kelompokkan sekali per halaman supaya render paragraf tidak memfilter berulang. */
+/**
+ * Mengelompokkan highlight milik satu halaman berdasarkan indeks paragraf,
+ * supaya saat render paragraf tidak perlu memfilter seluruh daftar highlight.
+ */
 export function groupHighlightsByParagraph(
   highlights: Highlight[],
   page: number
@@ -45,6 +51,7 @@ export function groupHighlightsByParagraph(
   return grouped;
 }
 
+/** Mengelompokkan rentang highlight berdasarkan indeks paragrafnya. */
 export function groupRangesByParagraph(ranges: HighlightRange[]): Map<number, HighlightRange[]> {
   const grouped = new Map<number, HighlightRange[]>();
   for (const range of ranges) {

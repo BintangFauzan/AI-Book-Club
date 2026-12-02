@@ -13,10 +13,13 @@ export type TextSegment = {
   range?: HighlightRange;
 };
 
-/*
-  Terjemahan tidak menyimpan pemetaan karakter. Kutipan dicari kembali di
-  paragraf terjemahan; yang tidak ketemu dilewati tanpa mengubah data highlight.
-*/
+/**
+ * Memetakan highlight ke paragraf terjemahan dengan mencari ulang teks kutipan
+ * (case-insensitive) di paragraf yang sama.
+ *
+ * Terjemahan tidak menyimpan pemetaan karakter, jadi kutipan yang tidak ditemukan
+ * akan dilewati tanpa mengubah data highlight asli.
+ */
 export function mapHighlightRanges(
   paragraphs: string[],
   quotes: Record<string, string>,
@@ -40,6 +43,12 @@ export function mapHighlightRanges(
   return ranges;
 }
 
+/**
+ * Memecah paragraf menjadi potongan teks biasa dan potongan ber-highlight
+ * berdasarkan rentang yang diberikan. Rentang tidak valid dibuang, rentang yang
+ * tumpang tindih dipotong agar tidak ada teks yang terduplikasi, dan sisa teks
+ * setelah highlight terakhir tetap disertakan.
+ */
 export function segmentParagraph(text: string, ranges: HighlightRange[]): TextSegment[] {
   const sorted = ranges
     .filter((range) => range.start >= 0 && range.end > range.start && range.start < text.length)

@@ -9,46 +9,35 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
 import { DesignColors, Fonts, Type } from '@/constants/theme';
 import { Streak } from '@/components/Streak';
 import { BookCard } from '@/components/BookCard';
 import { Tag } from '@/components/Tag';
-import { MiniCover } from '@/components/MiniCover';
+import { TodayRituals } from '@/components/TodayRituals';
+import { HabitDetail } from '@/components/HabitDetail';
+import { NewHabitSheet } from '@/components/NewHabitSheet';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
-import { ProgressBar } from '@/components/ProgressBar';
 import { PressableScale } from '@/components/PressableScale';
 import { useBooks } from '@/contexts/BookContext';
-import type { Book } from '@/contexts/BookContext';
 import { useHighlights } from '@/contexts/HighlightContext';
+import { useHabits } from '@/contexts/HabitContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useAudio } from '@/contexts/AudioContext';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { toast, showToast } = useToast();
-  const { books, loaded, importing, importProgress, importBookFromDevice } = useBooks();
+  const { books, loaded, importing, importProgress, lastReadBook, importBookFromDevice } =
+    useBooks();
   const { currentQuote } = useHighlights();
+  const { habits } = useHabits();
+  const { playing, togglePlay } = useAudio();
   const [currentDate, setCurrentDate] = React.useState(new Date());
-  const player = useAudioPlayer(require('../../assets/audio/always-with-me.mp3'));
-  const playerStatus = useAudioPlayerStatus(player);
-
-  React.useEffect(() => {
-    // expo-audio tidak punya opsi loop di hook; set imperatif setelah player dibuat.
-    // eslint-disable-next-line react-hooks/immutability
-    player.loop = true;
-    player.play();
-  }, [player]);
-
-  function toggleMusic() {
-    if (playerStatus.playing) {
-      player.pause();
-    } else {
-      player.play();
-    }
-  }
+  const [selectedHabitId, setSelectedHabitId] = React.useState<string | null>(null);
+  const [newHabitOpen, setNewHabitOpen] = React.useState(false);
 
   React.useEffect(() => {
     const timer = setInterval(() => setCurrentDate(new Date()), 60000);
@@ -76,18 +65,14 @@ export default function HomeScreen() {
     ? books.find((book) => book.id === currentQuote.bookId)
     : undefined;
 
-  // Buku terakhir dibaca; sebelum pernah dibaca, jatuh ke buku yang terakhir ditambahkan.
-  const currentBook = React.useMemo(
-    function selectLastReadBook() {
-      return books.reduce<Book | undefined>(function newer(latest, candidate) {
-        if (!latest) return candidate;
-        const latestTime = latest.lastReadAt ?? latest.addedAt;
-        const candidateTime = candidate.lastReadAt ?? candidate.addedAt;
-        return candidateTime > latestTime ? candidate : latest;
-      }, undefined);
-    },
-    [books]
-  );
+  function handleReadHabit() {
+    setSelectedHabitId(null);
+    if (lastReadBook) {
+      router.push(`/reader?bookId=${encodeURIComponent(lastReadBook.id)}`);
+    } else {
+      router.push('/library');
+    }
+  }
 
   return (
     <View style={styles.container}>
@@ -122,23 +107,28 @@ export default function HomeScreen() {
             dayLetters={['M', 'T', 'W', 'T', 'F', 'S', 'S']}
           />
 
+          <TodayRituals
+            onOpenHabit={setSelectedHabitId}
+            onAdd={() => setNewHabitOpen(true)}
+          />
+
           <View style={styles.sectionHead}>
             <Text style={styles.h2}>Pick up where you left off</Text>
             <Tag>Reading</Tag>
           </View>
 
           {loaded ? (
-            currentBook ? (
+            lastReadBook ? (
               <BookCard
-                coverText={currentBook.coverText}
-                coverColor={currentBook.coverColor}
-                author={currentBook.author}
-                title={currentBook.title}
-                subtitle={`${currentBook.progressPercent}% selesai · Halaman ${currentBook.currentPage} / ${currentBook.totalPages}`}
-                progressPercent={currentBook.progressPercent}
-                page={String(currentBook.currentPage)}
-                totalPage={String(currentBook.totalPages)}
-                onContinue={() => router.push(`/reader?bookId=${currentBook.id}`)}
+                coverText={lastReadBook.coverText}
+                coverColor={lastReadBook.coverColor}
+                author={lastReadBook.author}
+                title={lastReadBook.title}
+                subtitle={`${lastReadBook.progressPercent}% selesai · Halaman ${lastReadBook.currentPage} / ${lastReadBook.totalPages}`}
+                progressPercent={lastReadBook.progressPercent}
+                page={String(lastReadBook.currentPage)}
+                totalPage={String(lastReadBook.totalPages)}
+                onContinue={() => router.push(`/reader?bookId=${lastReadBook.id}`)}
               />
             ) : (
               <PressableScale
@@ -170,74 +160,21 @@ export default function HomeScreen() {
               </Text>
             )}
           </View>
-
-          <View style={styles.sectionHead}>
-            <Text style={styles.h2}>For your next chapter</Text>
-            <PressableScale
-              style={styles.textLink}
-              onPress={() => {
-                showToast('See all');
-                router.push('/library');
-              }}
-              accessibilityRole="button"
-            >
-              <Text style={styles.textLinkText}>See all</Text>
-            </PressableScale>
-          </View>
-
-          <View style={styles.nextChapter}>
-            {loaded && books.length === 0 ? (
-              <PressableScale
-                style={styles.importCard}
-                onPress={handlePickPdf}
-                disabled={importing}
-                accessibilityRole="button"
-                accessibilityLabel="Import buku baru"
-              >
-                <View style={styles.importIcon}>
-                  <Text style={styles.importIconText}>+</Text>
-                </View>
-                <View style={styles.nextInfo}>
-                  <Text style={styles.nextTitle}>
-                    {importing ? 'Mengimpor...' : 'Import buku baru'}
-                  </Text>
-                  <Text style={styles.nextAuthor}>Tambah PDF dari perangkat</Text>
-                </View>
-              </PressableScale>
-            ) : null}
-            {books.map((book) => (
-              <PressableScale
-                key={book.id}
-                style={styles.nextCard}
-                onPress={() => router.push(`/reader?bookId=${book.id}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`Lanjutkan membaca ${book.title}`}
-              >
-                <MiniCover
-                  text={book.coverText}
-                  backgroundColor={book.coverColor}
-                  fontSize={16}
-                />
-                <View style={styles.nextInfo}>
-                  <Text style={styles.nextTitle}>{book.title}</Text>
-                  <Text style={styles.nextAuthor}>{book.author}</Text>
-                  <View style={styles.nextProgress}>
-                    <ProgressBar percent={book.progressPercent} />
-                    <Text style={styles.nextPercent}>{book.progressPercent}%</Text>
-                  </View>
-                </View>
-              </PressableScale>
-            ))}
-          </View>
         </View>
       </ScrollView>
+      <HabitDetail
+        habit={habits.find((habit) => habit.id === selectedHabitId)}
+        onClose={() => setSelectedHabitId(null)}
+        onRead={handleReadHabit}
+      />
+      {newHabitOpen ? <NewHabitSheet onClose={() => setNewHabitOpen(false)} /> : null}
       <PressableScale
         style={[styles.musicButton, { bottom: insets.bottom }]}
-        onPress={toggleMusic}
+        onPress={togglePlay}
         accessibilityRole="button"
-        accessibilityLabel={playerStatus.playing ? 'Jeda musik' : 'Putar musik'}
+        accessibilityLabel={playing ? 'Jeda musik' : 'Putar musik'}
       >
-        <Text style={styles.musicIcon}>{playerStatus.playing ? '❚❚' : '▶'}</Text>
+        <Text style={styles.musicIcon}>{playing ? '❚❚' : '▶'}</Text>
       </PressableScale>
     </View>
   );
@@ -292,15 +229,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     gap: 12,
   },
-  textLink: {
-    paddingVertical: 4,
-  },
-  textLinkText: {
-    color: DesignColors.brown,
-    fontWeight: '700',
-    fontSize: 13,
-    lineHeight: 17,
-  },
   quoteBlock: {
     borderLeftWidth: 2,
     borderLeftColor: DesignColors.orange,
@@ -337,18 +265,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: DesignColors.ink,
     textAlign: 'center',
-  },
-  nextChapter: {
-    gap: 12,
-  },
-  nextCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: DesignColors.sand,
-    borderRadius: 18,
-    padding: 14,
-    minHeight: 100,
   },
   importOverlay: {
     flex: 1,
@@ -387,53 +303,6 @@ const styles = StyleSheet.create({
     color: DesignColors.muted,
     marginTop: 8,
     textAlign: 'center',
-  },
-  importCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: DesignColors.muted,
-    padding: 14,
-    minHeight: 100,
-  },
-  importIcon: {
-    width: 66,
-    aspectRatio: 0.7,
-    borderRadius: 8,
-    backgroundColor: DesignColors.paper,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  importIconText: {
-    fontFamily: Fonts.serif,
-    fontSize: 34,
-    lineHeight: 38,
-    color: DesignColors.brown,
-  },
-  nextInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  nextTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 18,
-    lineHeight: 22,
-    color: DesignColors.ink,
-  },
-  nextAuthor: {
-    ...Type.muted,
-    color: DesignColors.muted,
-  },
-  nextProgress: {
-    marginTop: 8,
-  },
-  nextPercent: {
-    ...Type.tiny,
-    color: DesignColors.muted,
-    marginTop: 4,
   },
   musicButton: {
     position: 'absolute',
