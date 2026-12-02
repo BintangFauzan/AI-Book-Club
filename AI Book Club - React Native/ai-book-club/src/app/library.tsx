@@ -32,7 +32,12 @@ export default function LibraryScreen() {
 
   return (
     <View style={styles.container}>
-      <Toast visible={toast.visible} message={toast.message} />
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        variant={toast.variant}
+        timerLabel={toast.timerLabel}
+      />
       <ScrollView contentContainerStyle={styles.scroll} style={styles.scrollView}>
         <View style={[styles.padding, { paddingTop: insets.top + 8 }]}>
           <BrandHeader onProfile={() => showToast('Profile and reading preferences')} />

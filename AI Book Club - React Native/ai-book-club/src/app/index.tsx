@@ -76,7 +76,12 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <Toast visible={toast.visible} message={toast.message} />
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        variant={toast.variant}
+        timerLabel={toast.timerLabel}
+      />
       <Modal
         visible={importing}
         transparent

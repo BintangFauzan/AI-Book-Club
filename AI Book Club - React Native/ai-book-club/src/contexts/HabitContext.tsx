@@ -179,9 +179,13 @@ export function HabitProvider({ children }: { children: ReactNode }) {
   const startReading = useCallback(
     function startReading() {
       screenActive.current = true;
+      const alreadyRunning = sessionStart.current !== null;
       beginSession();
+      if (!alreadyRunning) {
+        showToast('Sesi membaca dimulai', { variant: 'reading', duration: 4000 });
+      }
     },
-    [beginSession],
+    [beginSession, showToast],
   );
 
   const stopReading = useCallback(

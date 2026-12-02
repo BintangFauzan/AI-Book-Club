@@ -21,7 +21,12 @@ export default function ClubScreen() {
 
   return (
     <View style={styles.container}>
-      <Toast visible={toast.visible} message={toast.message} />
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        variant={toast.variant}
+        timerLabel={toast.timerLabel}
+      />
       <DialogClub
         visible={dialogVisible}
         clubs={clubs}
