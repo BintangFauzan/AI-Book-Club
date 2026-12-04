@@ -1,3 +1,4 @@
+/* global __dirname */
 /*
   Hermes menolak sintaks dynamic import() saat build release, sementara pdf.js
   memuat worker/decoder opsional lewat dynamic import. App ini memakai

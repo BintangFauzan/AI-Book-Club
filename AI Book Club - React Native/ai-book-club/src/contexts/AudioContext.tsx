@@ -7,6 +7,7 @@ const MUSIC = require('../../assets/audio/always-with-me.mp3');
 type AudioContextValue = {
   playing: boolean;
   togglePlay: () => void;
+  pauseMusic: () => void;
 };
 
 const AudioContext = createContext<AudioContextValue | null>(null);
@@ -36,9 +37,16 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     [player, status.playing]
   );
 
+  const pauseMusic = useCallback(
+    function pauseMusic() {
+      player.pause();
+    },
+    [player]
+  );
+
   const value = useMemo(
-    () => ({ playing: status.playing, togglePlay }),
-    [status.playing, togglePlay]
+    () => ({ playing: status.playing, togglePlay, pauseMusic }),
+    [status.playing, togglePlay, pauseMusic]
   );
 
   return <AudioContext.Provider value={value}>{children}</AudioContext.Provider>;

@@ -1,4 +1,5 @@
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import type { DimensionValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DesignColors, Type } from '@/constants/theme';
@@ -8,12 +9,37 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
 import { PressableScale } from '@/components/PressableScale';
 import { useAudio } from '@/contexts/AudioContext';
+import { useSpeech } from '@/contexts/SpeechContext';
 import { useToast } from '@/contexts/ToastContext';
 
 export default function AudioScreen() {
   const insets = useSafeAreaInsets();
-  const { playing, togglePlay } = useAudio();
+  const { pauseMusic } = useAudio();
   const { toast, showToast } = useToast();
+  const {
+    book,
+    loaded,
+    status,
+    language,
+    rate,
+    chunks,
+    chunkIndex,
+    currentPage,
+    hasText,
+    toggle,
+    skip,
+    cycleRate,
+    setLanguage,
+  } = useSpeech();
+
+  const progress = chunks.length === 0 ? 0 : status === 'finished' ? 1 : chunkIndex / chunks.length;
+  const progressWidth: DimensionValue = `${Math.round(progress * 100)}%`;
+  const coverText = book?.coverText || book?.title.toUpperCase() || 'FOLIO';
+
+  function handleToggle() {
+    if (status !== 'playing') pauseMusic();
+    toggle();
+  }
 
   return (
     <View style={styles.container}>
@@ -26,81 +52,107 @@ export default function AudioScreen() {
       <ScrollView contentContainerStyle={styles.scroll} style={styles.scrollView}>
         <View style={[styles.padding, { paddingTop: insets.top + 8 }]}>
           <BrandHeader onProfile={() => showToast('Profile and reading preferences')} />
-          <Text style={styles.eyebrow}>NOW PLAYING</Text>
+          <Text style={styles.eyebrow}>{status === 'playing' ? 'NOW PLAYING' : 'READ ALOUD'}</Text>
           <Text style={styles.h1}>Listen, and let{'\n'}the words settle.</Text>
 
-          <View style={styles.audioArt}>
-            <MiniCover
-              text={'THE\nCREATIVE\nACT'}
-              backgroundColor={DesignColors.blue}
-              width={124}
-              fontSize={19}
-            />
-          </View>
+          {book ? (
+            <>
+              <View style={[styles.audioArt, { backgroundColor: book.coverColor }]}>
+                <MiniCover text={coverText} backgroundColor={book.coverColor} width={124} fontSize={19} />
+              </View>
 
-          <View style={styles.center}>
-            <Text style={styles.title}>The Creative Act</Text>
-            <Text style={styles.muted}>Rick Rubin</Text>
-          </View>
+              <View style={styles.center}>
+                <Text style={styles.title}>{book.title}</Text>
+                <Text style={styles.muted}>{book.author}</Text>
+              </View>
 
-          <Text style={styles.chapter}>
-            <Text style={styles.strong}>Chapter 9</Text>
-            {' · '}The Experiment
-          </Text>
+              <Text style={styles.chapter}>
+                <Text style={styles.strong}>Halaman {currentPage}</Text>
+                {' · '}dari {book.totalPages}
+              </Text>
 
-          <View style={styles.playerBlock}>
-            <View style={styles.waveWrap}>
-              <Waveform count={24} color={DesignColors.brown} />
+              {loaded && !hasText ? (
+                <Text style={styles.notice}>
+                  Buku ini tidak punya teks yang bisa dibacakan.
+                </Text>
+              ) : (
+                <>
+                  <View style={styles.playerBlock}>
+                    <View style={styles.waveWrap}>
+                      <Waveform count={24} color={DesignColors.brown} />
+                    </View>
+                    <View
+                      style={styles.sliderTrack}
+                      accessibilityRole="progressbar"
+                      accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+                    >
+                      <View style={[styles.sliderFill, { width: progressWidth }]} />
+                      <View style={[styles.sliderThumb, { left: progressWidth }]} />
+                    </View>
+                    <View style={styles.timeRow}>
+                      <Text style={styles.tiny}>
+                        Paragraf {chunks.length === 0 ? 0 : chunkIndex + 1}/{chunks.length}
+                      </Text>
+                      <Text style={styles.tiny}>Hal. {currentPage}/{book.totalPages}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.controls}>
+                    <PressableScale
+                      style={styles.controlBtn}
+                      onPress={() => skip(-1)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Paragraf sebelumnya"
+                    >
+                      <Text style={styles.controlText}>↶15</Text>
+                    </PressableScale>
+                    <PressableScale
+                      style={styles.playBtn}
+                      onPress={handleToggle}
+                      accessibilityRole="button"
+                      accessibilityLabel={status === 'playing' ? 'Jeda bacaan' : 'Mulai bacakan'}
+                    >
+                      <Text style={styles.playText}>{status === 'playing' ? 'Ⅱ' : '▶'}</Text>
+                    </PressableScale>
+                    <PressableScale
+                      style={styles.controlBtn}
+                      onPress={() => skip(1)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Paragraf berikutnya"
+                    >
+                      <Text style={styles.controlText}>15↷</Text>
+                    </PressableScale>
+                  </View>
+
+                  <View style={styles.optionsRow}>
+                    <PressableScale style={styles.optionLink} onPress={() => showToast('Sleep timer options')}>
+                      <Text style={styles.optionText}>Sleep timer</Text>
+                    </PressableScale>
+                    <PressableScale style={styles.optionLink} onPress={cycleRate}>
+                      <Text style={styles.optionText}>{rate}× speed</Text>
+                    </PressableScale>
+                    <PressableScale
+                      style={styles.optionLink}
+                      onPress={() => setLanguage(language === 'id' ? 'en' : 'id')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Ganti bahasa suara"
+                    >
+                      <Text style={styles.optionText}>Suara: {language === 'id' ? 'ID' : 'EN'}</Text>
+                    </PressableScale>
+                  </View>
+                </>
+              )}
+            </>
+          ) : (
+            <View style={styles.empty}>
+              <MiniCover text="FOLIO" backgroundColor={DesignColors.blue} width={124} fontSize={19} />
+              <Text style={styles.emptyTitle}>Belum ada buku untuk dibacakan</Text>
+              <Text style={styles.muted}>
+                Tambahkan PDF dari Library, lalu mulai membaca. Buku terakhir yang kamu baca akan
+                muncul di sini.
+              </Text>
             </View>
-            <View
-              style={styles.sliderTrack}
-              accessibilityRole="progressbar"
-              accessibilityValue={{ min: 0, max: 100, now: 38 }}
-            >
-              <View style={styles.sliderFill} />
-              <View style={styles.sliderThumb} />
-            </View>
-            <View style={styles.timeRow}>
-              <Text style={styles.tiny}>12:48</Text>
-              <Text style={styles.tiny}>33:41</Text>
-            </View>
-          </View>
-
-          <View style={styles.controls}>
-            <PressableScale
-              style={styles.controlBtn}
-              onPress={() => showToast('Back 15 seconds')}
-              accessibilityRole="button"
-              accessibilityLabel="Back 15 seconds"
-            >
-              <Text style={styles.controlText}>↶15</Text>
-            </PressableScale>
-            <PressableScale
-              style={styles.playBtn}
-              onPress={togglePlay}
-              accessibilityRole="button"
-              accessibilityLabel={playing ? 'Pause audio' : 'Play audio'}
-            >
-              <Text style={styles.playText}>{playing ? 'Ⅱ' : '▶'}</Text>
-            </PressableScale>
-            <PressableScale
-              style={styles.controlBtn}
-              onPress={() => showToast('Forward 15 seconds')}
-              accessibilityRole="button"
-              accessibilityLabel="Forward 15 seconds"
-            >
-              <Text style={styles.controlText}>15↷</Text>
-            </PressableScale>
-          </View>
-
-          <View style={styles.optionsRow}>
-            <PressableScale style={styles.optionLink} onPress={() => showToast('Sleep timer options')}>
-              <Text style={styles.optionText}>Sleep timer</Text>
-            </PressableScale>
-            <PressableScale style={styles.optionLink} onPress={() => showToast('Playback speed set to 1×')}>
-              <Text style={styles.optionText}>1× speed</Text>
-            </PressableScale>
-          </View>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -151,10 +203,12 @@ const styles = StyleSheet.create({
     ...Type.h2,
     color: DesignColors.ink,
     marginBottom: 5,
+    textAlign: 'center',
   },
   muted: {
     ...Type.muted,
     color: DesignColors.muted,
+    textAlign: 'center',
   },
   chapter: {
     ...Type.muted,
@@ -164,6 +218,12 @@ const styles = StyleSheet.create({
   },
   strong: {
     fontWeight: '700',
+  },
+  notice: {
+    ...Type.muted,
+    color: DesignColors.muted,
+    marginTop: 24,
+    textAlign: 'center',
   },
   playerBlock: {
     marginTop: 24,
@@ -181,14 +241,12 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   sliderFill: {
-    width: '38%',
     height: 6,
     backgroundColor: DesignColors.brown,
     borderRadius: 8,
   },
   sliderThumb: {
     position: 'absolute',
-    left: '38%',
     top: -4,
     width: 14,
     height: 14,
@@ -242,6 +300,7 @@ const styles = StyleSheet.create({
   optionsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 8,
   },
   optionLink: {
     paddingVertical: 6,
@@ -251,5 +310,16 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: '700',
     color: DesignColors.brown,
+  },
+  empty: {
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 24,
+  },
+  emptyTitle: {
+    ...Type.h3,
+    color: DesignColors.ink,
+    marginTop: 8,
+    textAlign: 'center',
   },
 });
