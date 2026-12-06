@@ -8,6 +8,7 @@ import { ReaderProvider } from '@/contexts/ReaderContext';
 import { ClubProvider } from '@/contexts/ClubContext';
 import { AudioProvider } from '@/contexts/AudioContext';
 import { SpeechProvider } from '@/contexts/SpeechContext';
+import { TourProvider } from '@/contexts/TourContext';
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
@@ -18,7 +19,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
             <ReaderProvider>
               <ClubProvider>
                 <AudioProvider>
-                  <SpeechProvider>{children}</SpeechProvider>
+                  <SpeechProvider>
+                    <TourProvider>{children}</TourProvider>
+                  </SpeechProvider>
                 </AudioProvider>
               </ClubProvider>
             </ReaderProvider>

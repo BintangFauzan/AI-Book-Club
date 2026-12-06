@@ -10,6 +10,8 @@ import {
   isValidTime,
   lastWeeks,
   monthSummary,
+  readingStreak,
+  readingWeek,
   reminderLabel,
   weeklyMinutes,
 } from '@/helpers/habit';
@@ -97,6 +99,20 @@ describe('habit helpers', () => {
   it('reads weekly minutes in Monday-first order', () => {
     const state = makeState({ '2026-01-12': 10, '2026-01-15': 30 });
     expect(weeklyMinutes(state, today)).toEqual([10, 0, 0, 30, 0, 0, 0]);
+  });
+
+  it('counts a global reading streak across days', () => {
+    expect(readingStreak(makeState({}), today)).toBe(0);
+    expect(readingStreak(makeState({ '2026-01-13': 1, '2026-01-14': 1 }), today)).toBe(2);
+    expect(
+      readingStreak(makeState({ '2026-01-13': 1, '2026-01-14': 1, '2026-01-15': 1 }), today),
+    ).toBe(3);
+    expect(readingStreak(makeState({ '2026-01-12': 1, '2026-01-15': 1 }), today)).toBe(1);
+  });
+
+  it('marks reading days in the current Monday-first week', () => {
+    const state = makeState({ '2026-01-12': 1, '2026-01-15': 1 });
+    expect(readingWeek(state, today)).toEqual([true, false, false, true, false, false, false]);
   });
 
   it('formats labels and minutes', () => {

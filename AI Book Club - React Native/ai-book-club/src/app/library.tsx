@@ -9,14 +9,17 @@ import { MiniCover } from '@/components/MiniCover';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
 import { PressableScale } from '@/components/PressableScale';
+import { TourBubble, tourRing } from '@/components/TourBubble';
 import { useToast } from '@/contexts/ToastContext';
 import { useBooks } from '@/contexts/BookContext';
+import { useTour } from '@/contexts/TourContext';
 
 export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { toast, showToast } = useToast();
   const { books, loaded, importing, importBookFromDevice, searchBooks } = useBooks();
+  const { step } = useTour();
   const [query, setQuery] = React.useState('');
   const filteredBooks = searchBooks(query);
   const inProgress = books.filter(
@@ -104,8 +107,10 @@ export default function LibraryScreen() {
             ))}
           </View>
 
+          <TourBubble stepId="import-library" placement="above" />
+
           <PressableScale
-            style={styles.addWrap}
+            style={[styles.addWrap, step?.id === 'import-library' && tourRing]}
             onPress={handleAddBook}
             disabled={importing}
             accessibilityRole="button"

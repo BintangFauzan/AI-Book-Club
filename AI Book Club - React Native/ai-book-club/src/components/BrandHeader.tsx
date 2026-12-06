@@ -16,7 +16,7 @@ export function BrandHeader({ onProfile }: { onProfile: () => void }) {
         accessibilityRole="button"
         accessibilityLabel="Open profile"
       >
-        <Avatar label="A" size={38} />
+        {/*<Avatar label="A" size={38} />*/}
       </PressableScale>
     </View>
   );

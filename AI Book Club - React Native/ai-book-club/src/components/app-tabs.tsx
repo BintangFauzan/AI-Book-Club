@@ -10,7 +10,7 @@ const TABS = [
   { name: 'library', label: 'Library', icon: '▤' },
   { name: 'reader', label: 'Read', icon: '▣' },
   { name: 'audio', label: 'Listen', icon: '♫' },
-  { name: 'club', label: 'Club', icon: '◉' },
+  // { name: 'club', label: 'Club', icon: '◉' },
 ] as const;
 
 // Transisi membalik halaman: scene lama dan baru berputar tipis di sumbu Y.

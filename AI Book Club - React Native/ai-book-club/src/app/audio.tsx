@@ -4,13 +4,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DesignColors, Type } from '@/constants/theme';
 import { MiniCover } from '@/components/MiniCover';
-import { Waveform } from '@/components/Waveform';
+import { LyricsCard } from '@/components/LyricsCard';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
 import { PressableScale } from '@/components/PressableScale';
+import { TourBubble, tourRing } from '@/components/TourBubble';
 import { useAudio } from '@/contexts/AudioContext';
 import { useSpeech } from '@/contexts/SpeechContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useTour } from '@/contexts/TourContext';
 
 export default function AudioScreen() {
   const insets = useSafeAreaInsets();
@@ -31,6 +33,7 @@ export default function AudioScreen() {
     cycleRate,
     setLanguage,
   } = useSpeech();
+  const { step } = useTour();
 
   const progress = chunks.length === 0 ? 0 : status === 'finished' ? 1 : chunkIndex / chunks.length;
   const progressWidth: DimensionValue = `${Math.round(progress * 100)}%`;
@@ -78,9 +81,11 @@ export default function AudioScreen() {
               ) : (
                 <>
                   <View style={styles.playerBlock}>
-                    <View style={styles.waveWrap}>
-                      <Waveform count={24} color={DesignColors.brown} />
-                    </View>
+                    <LyricsCard
+                      chunks={chunks}
+                      chunkIndex={chunkIndex}
+                      title={book.title}
+                    />
                     <View
                       style={styles.sliderTrack}
                       accessibilityRole="progressbar"
@@ -104,10 +109,10 @@ export default function AudioScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Paragraf sebelumnya"
                     >
-                      <Text style={styles.controlText}>↶15</Text>
+                      <Text style={styles.controlText}>‹ Paragraf</Text>
                     </PressableScale>
                     <PressableScale
-                      style={styles.playBtn}
+                      style={[styles.playBtn, step?.id === 'listen-play' && tourRing]}
                       onPress={handleToggle}
                       accessibilityRole="button"
                       accessibilityLabel={status === 'playing' ? 'Jeda bacaan' : 'Mulai bacakan'}
@@ -120,9 +125,11 @@ export default function AudioScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Paragraf berikutnya"
                     >
-                      <Text style={styles.controlText}>15↷</Text>
+                      <Text style={styles.controlText}>Paragraf ›</Text>
                     </PressableScale>
                   </View>
+
+                  <TourBubble stepId="listen-play" />
 
                   <View style={styles.optionsRow}>
                     <PressableScale style={styles.optionLink} onPress={() => showToast('Sleep timer options')}>
@@ -227,12 +234,6 @@ const styles = StyleSheet.create({
   },
   playerBlock: {
     marginTop: 24,
-  },
-  waveWrap: {
-    height: 35,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 14,
   },
   sliderTrack: {
     height: 6,

@@ -17,11 +17,10 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const status = useAudioPlayerStatus(player);
 
   useEffect(
-    function startMusic() {
+    function setupMusic() {
       // expo-audio tidak punya opsi loop di hook; set imperatif setelah player dibuat.
       // eslint-disable-next-line react-hooks/immutability
       player.loop = true;
-      player.play();
     },
     [player]
   );

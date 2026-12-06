@@ -18,9 +18,10 @@ type StreakProps = {
   days: number;
   message: string;
   dayLetters: string[]; // 7 letters
+  doneDays: boolean[]; // 7 flags, sejajar dengan dayLetters
 };
 
-export function Streak({ days, message, dayLetters }: StreakProps) {
+export function Streak({ days, message, dayLetters, doneDays }: StreakProps) {
   return (
     <View style={styles.container}>
       <View style={styles.left}>
@@ -32,7 +33,7 @@ export function Streak({ days, message, dayLetters }: StreakProps) {
         accessibilityLabel="Last seven days reading streak"
       >
         {dayLetters.map((letter, i) => (
-          <Day key={i} letter={letter} done={i < 6} />
+          <Day key={i} letter={letter} done={doneDays[i]} />
         ))}
       </View>
     </View>

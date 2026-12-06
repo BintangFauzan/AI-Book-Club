@@ -20,11 +20,13 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { MiniCover } from '@/components/MiniCover';
 import { Toast } from '@/components/Toast';
 import { PressableScale } from '@/components/PressableScale';
+import { TourBubble, tourRing } from '@/components/TourBubble';
 import { ReaderParagraph } from '@/components/ReaderParagraph';
 import { useReader } from '@/contexts/ReaderContext';
 import type { ReaderLanguage } from '@/contexts/ReaderContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useHabits } from '@/contexts/HabitContext';
+import { useTour } from '@/contexts/TourContext';
 import type { HighlightRange } from '@/helpers/translation';
 import type { Highlight } from '@/services/highlights';
 import { TRANSLATE_LANGUAGES } from '@/services/translation';
@@ -84,6 +86,7 @@ export default function ReaderScreen() {
     displayParagraphs,
   } = useReader();
   const { startReading, stopReading } = useHabits();
+  const { step } = useTour();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -153,7 +156,7 @@ export default function ReaderScreen() {
               <Text style={styles.tiny}>{hasReadableText ? `Halaman ${current} of ${total}` : 'Halaman tidak tersedia'}</Text>
             </View>
             <PressableScale
-              style={styles.softBtn}
+              style={[styles.softBtn, step?.id === 'read-font' && tourRing]}
               onPress={() => setSettingsOpen((open) => !open)}
               accessibilityRole="button"
               accessibilityLabel="Pengaturan font pembaca"
@@ -162,6 +165,8 @@ export default function ReaderScreen() {
               <Text style={styles.softBtnText}>Aa</Text>
             </PressableScale>
           </View>
+
+          <TourBubble stepId="read-font" />
 
           {settingsOpen ? (
             <View style={styles.settings}>
@@ -267,11 +272,12 @@ export default function ReaderScreen() {
           <Text style={styles.bookAuthor}>{book.author}</Text>
 
           <Text style={styles.eyebrow}>ISI BUKU</Text>
-          <Text style={styles.tiny}>
+          <Text style={[styles.tiny, step?.id === 'read-highlight' && tourRing]}>
             {language === 'or'
               ? 'Dobel ketuk kata awal, lalu dobel ketuk kata akhir untuk highlight.'
               : 'Terjemahan mesin. Ketuk highlight tersimpan untuk mengubah warna atau catatan.'}
           </Text>
+          <TourBubble stepId="read-highlight" />
           {hasReadableText ? (
             paragraphs.map((p, i) => (
               <ReaderParagraph

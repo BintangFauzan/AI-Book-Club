@@ -207,10 +207,10 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     [chunks.length, chunkIndex, start, status]
   );
 
-  const skip = useCallback(
-    function skip(delta: number) {
+  const jumpTo = useCallback(
+    function jumpTo(index: number) {
       if (chunks.length === 0) return;
-      const next = Math.max(0, Math.min(chunkIndexRef.current + delta, chunks.length - 1));
+      const next = Math.max(0, Math.min(index, chunks.length - 1));
       if (status === 'playing') {
         start(next);
         return;
@@ -219,6 +219,13 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       if (status === 'finished') setStatus('paused');
     },
     [chunks.length, start, status]
+  );
+
+  const skip = useCallback(
+    function skip(delta: number) {
+      jumpTo(chunkIndexRef.current + delta);
+    },
+    [jumpTo]
   );
 
   const cycleRate = useCallback(

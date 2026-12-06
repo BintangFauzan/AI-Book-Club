@@ -20,9 +20,12 @@ import { NewHabitSheet } from '@/components/NewHabitSheet';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Toast } from '@/components/Toast';
 import { PressableScale } from '@/components/PressableScale';
+import { TourBubble, tourRing } from '@/components/TourBubble';
 import { useBooks } from '@/contexts/BookContext';
+import { useTour } from '@/contexts/TourContext';
 import { useHighlights } from '@/contexts/HighlightContext';
 import { useHabits } from '@/contexts/HabitContext';
+import { readingStreak, readingWeek, WEEK_LABELS } from '@/helpers/habit';
 import { useToast } from '@/contexts/ToastContext';
 import { useAudio } from '@/contexts/AudioContext';
 
@@ -33,8 +36,9 @@ export default function HomeScreen() {
   const { books, loaded, importing, importProgress, lastReadBook, importBookFromDevice } =
     useBooks();
   const { currentQuote } = useHighlights();
-  const { habits } = useHabits();
+  const { habits, state } = useHabits();
   const { playing, togglePlay } = useAudio();
+  const { step } = useTour();
   const [currentDate, setCurrentDate] = React.useState(new Date());
   const [selectedHabitId, setSelectedHabitId] = React.useState<string | null>(null);
   const [newHabitOpen, setNewHabitOpen] = React.useState(false);
@@ -64,6 +68,7 @@ export default function HomeScreen() {
   const currentQuoteBook = currentQuote
     ? books.find((book) => book.id === currentQuote.bookId)
     : undefined;
+  const streakDays = readingStreak(state, currentDate);
 
   function handleReadHabit() {
     setSelectedHabitId(null);
@@ -107,9 +112,14 @@ export default function HomeScreen() {
           {/*<Text style={styles.h1}>Make room{'\n'}for a good story.</Text>*/}
 
           <Streak
-            days={12}
-            message="Your reading rhythm is growing"
-            dayLetters={['M', 'T', 'W', 'T', 'F', 'S', 'S']}
+            days={streakDays}
+            message={
+              streakDays > 0
+                ? 'Your reading rhythm is growing'
+                : 'Start your reading streak today'
+            }
+            dayLetters={[...WEEK_LABELS]}
+            doneDays={readingWeek(state, currentDate)}
           />
 
           <TodayRituals
@@ -137,7 +147,10 @@ export default function HomeScreen() {
               />
             ) : (
               <PressableScale
-                style={styles.startButton}
+                style={[
+                  styles.startButton,
+                  step?.id === 'import-home' && tourRing,
+                ]}
                 onPress={handlePickPdf}
                 disabled={importing}
                 accessibilityRole="button"
@@ -147,6 +160,8 @@ export default function HomeScreen() {
               </PressableScale>
             )
           ) : null}
+
+          <TourBubble stepId="import-home" />
 
           <View style={styles.sectionHead}>
             <Text style={styles.h2}>Today&apos;s thought</Text>
@@ -159,10 +174,7 @@ export default function HomeScreen() {
                 <Text style={styles.quoteBook}>{currentQuoteBook?.title ?? ''}</Text>
               </View>
             ) : (
-              <Text style={styles.quote}>
-                “The act of creating is not limited to making things. It is a way of moving through
-                the world.”
-              </Text>
+              <Text style={styles.muted}>Belum ada kutipan tersimpan.</Text>
             )}
           </View>
         </View>

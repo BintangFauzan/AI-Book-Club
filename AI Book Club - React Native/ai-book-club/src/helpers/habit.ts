@@ -38,6 +38,32 @@ export function isHabitDone(habit: Habit, state: HabitsState, date: Date): boole
   return isScheduled(habit, date) && minutesOn(state, date) >= habit.goalMinutes;
 }
 
+/** Menandai hari sebagai hari baca jika ada detik membaca tercatat pada tanggal itu. */
+export function isReadingDay(state: HabitsState, date: Date): boolean {
+  return (state.readingSeconds[dateKey(date)] ?? 0) > 0;
+}
+
+/**
+ * Menghitung streak membaca global: hari berurutan yang punya aktivitas baca, mundur dari hari ini.
+ * Hari ini yang belum membaca belum memutus streak, sama seperti `currentStreak`.
+ */
+export function readingStreak(state: HabitsState, today: Date = new Date()): number {
+  let cursor = new Date(today);
+  if (!isReadingDay(state, cursor)) cursor = addDays(cursor, -1);
+  let streak = 0;
+  for (let i = 0; i < MAX_STREAK_DAYS; i += 1) {
+    if (!isReadingDay(state, cursor)) break;
+    streak += 1;
+    cursor = addDays(cursor, -1);
+  }
+  return streak;
+}
+
+/** Menyusun status hari baca untuk minggu berjalan, urut Senin-Minggu seperti `WEEK_LABELS`. */
+export function readingWeek(state: HabitsState, today: Date = new Date()): boolean[] {
+  return weekDays(today).map((date) => isReadingDay(state, date));
+}
+
 /**
  * Menghitung streak berjalan: hari terjadwal yang berurutan dan tuntas, mundur dari hari ini
  * sampai ada hari terjadwal yang gagal atau tanggal pembuatan habit tercapai.
