@@ -24,7 +24,8 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
-      "package": "com.bintang_sefni.aibookclub"
+      "package": "com.book_club",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "single",
@@ -43,7 +44,9 @@
       ],
       "expo-audio",
       "expo-asset",
-      "expo-notifications"
+      "expo-notifications",
+      "@react-native-firebase/app",
+      "@react-native-firebase/analytics"
     ],
     "experiments": {
       "typedRoutes": true,
